@@ -1,5 +1,6 @@
-@testable import RestoreKit
 import Testing
+
+@testable import RestoreKit
 
 @Suite("UndoRedoStack")
 struct UndoRedoStackTests {

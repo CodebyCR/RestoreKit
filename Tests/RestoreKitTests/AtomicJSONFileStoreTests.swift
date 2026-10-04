@@ -1,6 +1,7 @@
 import Foundation
-@testable import RestoreKit
 import Testing
+
+@testable import RestoreKit
 
 @Suite("AtomicJSONFileStore")
 struct AtomicJSONFileStoreTests {
