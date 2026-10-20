@@ -85,4 +85,32 @@ struct AtomicJSONFileStoreTests {
         // Deleting again must not throw.
         try await store.delete()
     }
+
+    @Test("saving leaves only the state file behind, however often it runs")
+    func saveLeavesNoTemporaryFiles() async throws {
+        let fileURL = temporaryFileURL()
+        let store = AtomicJSONFileStore<PDFPageArrangement>(fileURL: fileURL)
+        for pages in 1...3 {
+            try await store.save(.fixture("scan", pages: pages))
+        }
+
+        let contents = try FileManager.default.contentsOfDirectory(atPath: fileURL.deletingLastPathComponent().path)
+        #expect(contents == [fileURL.lastPathComponent])
+    }
+
+    @Test("a path that cannot be read as a file is .corrupted, not .missing")
+    func unreadablePathIsCorrupted() async throws {
+        // Only "no such file" may mean `.missing` (#138): `.missing` leads the app to start empty
+        // and overwrite the path on the next change.
+        let fileURL = temporaryFileURL()
+        try FileManager.default.createDirectory(at: fileURL, withIntermediateDirectories: true)
+        let store = AtomicJSONFileStore<PDFPageArrangement>(fileURL: fileURL)
+
+        switch await store.load() {
+        case .corrupted:
+            break // expected
+        case .loaded, .missing:
+            Issue.record("expected .corrupted for a directory at the state file's path")
+        }
+    }
 }

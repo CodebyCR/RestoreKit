@@ -46,30 +46,38 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
 
     /// Writes `state` to disk atomically, creating the containing directory
     /// if needed.
+    ///
+    /// `.atomic` already writes a temporary file beside the destination and
+    /// renames it into place, so there is no hand-made temporary file and no
+    /// "does it exist yet?" branch: `FileManager.fileExists` is not trusted in
+    /// an app-group container, where it has reported a present file absent —
+    /// which made `moveItem` throw "file exists" and lost the save (#138).
     public func save(_ state: State) throws {
         let data = try encoder.encode(state)
-        let directory = fileURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-
-        let tempURL = directory.appendingPathComponent(".\(fileURL.lastPathComponent).tmp-\(UUID().uuidString)")
-        try data.write(to: tempURL, options: .atomic)
-
-        if FileManager.default.fileExists(atPath: fileURL.path) {
-            _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: tempURL)
-        } else {
-            try FileManager.default.moveItem(at: tempURL, to: fileURL)
-        }
+        try FileManager.default.createDirectory(
+            at: fileURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try data.write(to: fileURL, options: .atomic)
     }
 
     /// Loads the previously saved state, if any.
+    ///
+    /// Reads first and lets the read say the file is missing, rather than
+    /// asking `fileExists` (see `save(_:)`): a wrong "absent" here meant no
+    /// restore at launch and the saved workspace overwritten by the next
+    /// change (#138).
     public func load() -> LoadResult {
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+        let data: Data
+        do {
+            data = try Data(contentsOf: fileURL)
+        } catch  where Self.isMissingFile(error) {
             return .missing
+        } catch {
+            return .corrupted(error)
         }
         do {
-            let data = try Data(contentsOf: fileURL)
-            let state = try decoder.decode(State.self, from: data)
-            return .loaded(state)
+            return .loaded(try decoder.decode(State.self, from: data))
         } catch {
             return .corrupted(error)
         }
@@ -78,7 +86,21 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
     /// Removes the saved file, if any. Not an error if there is nothing to
     /// remove.
     public func delete() throws {
-        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
-        try FileManager.default.removeItem(at: fileURL)
+        do {
+            try FileManager.default.removeItem(at: fileURL)
+        } catch  where Self.isMissingFile(error) {
+            return
+        }
+    }
+
+    private static func isMissingFile(_ error: any Error) -> Bool {
+        switch error {
+        case let error as CocoaError:
+            [.fileNoSuchFile, .fileReadNoSuchFile].contains(error.code)
+        case let error as POSIXError:
+            error.code == .ENOENT
+        default:
+            false
+        }
     }
 }
