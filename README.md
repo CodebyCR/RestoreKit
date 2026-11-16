@@ -18,17 +18,31 @@ stand-in state shape.
 - **`PersistedHistory<State>`** — current state + both stacks, the unit
   that actually gets written to disk (so undo/redo survives an app
   restart, not only the current arrangement).
-- **`AtomicJSONFileStore<State>`** — writes JSON atomically (temp file +
-  rename), so a process killed mid-write never leaves a corrupted file
-  behind. `load()` returns `.missing` or `.corrupted` instead of
-  throwing, so a fresh install or a damaged file both just mean "nothing
-  to restore."
+- **`AtomicJSONFileStore<State>`** — writes JSON atomically (`.atomic`
+  write), so a process killed mid-write never leaves a half-written file
+  behind. `load()` returns `.missing`, `.undecodable` or `.unreadable`
+  instead of throwing — and keeps the last two apart: a file that does
+  not decode has nothing left to lose, a file that could not be *read*
+  is most likely intact and only inaccessible right now.
+- **`RestoreStrategy<State>`** — turns a `LoadResult` into a
+  `RestoreDecision`: `.restore(state)`, `.startFresh`, or
+  `.startFreshWithoutSaving(error)`. The stance is **set and forget**:
+  wire persistence up once at launch, act on the decision, and never
+  think about the file again — a first launch, a file an older version
+  left undecodable, a file the OS would not hand over while the device
+  was locked are all decided here, in one place. The last one is the one
+  apps get wrong on their own: treating "could not read" like "nothing
+  there" makes the next save overwrite a perfectly good file.
+  `.setAndForget` is the built-in strategy; `store.load(using:)` applies
+  one.
 - **`Restorable`** — the protocol your view model implements: give back a
   `PersistedHistory` to persist, accept one back to restore. Usually a
   two-line forward into a `RestorableStateMachine`.
 - **`RestorableController<Target>`** — wires a `Restorable` target to
   `ScenePhase` changes: saves on `.background`/`.inactive`, restores on
-  `.active`.
+  `.active` through `RestoreStrategy.setAndForget`; after
+  `.startFreshWithoutSaving` its `save()` does nothing for the rest of
+  the process (`isSavingSuspended`).
 - **`RestorePhase`** — mirrors `ScenePhase` without importing SwiftUI, so
   the core logic builds and tests without a SwiftUI dependency; a
   `ScenePhase.asRestorePhase` bridge is provided when SwiftUI is
@@ -65,6 +79,17 @@ struct RootView: View {
                 Task { await controller.handle(newPhase.asRestorePhase) }
             }
     }
+}
+```
+
+An app that drives the store itself instead of through the controller
+makes the same decision in one `switch`:
+
+```swift
+switch await store.load(using: .setAndForget) {
+case .restore(let history): viewModel.restore(from: history)
+case .startFresh: break
+case .startFreshWithoutSaving: isSavingSuspended = true  // and skip every save
 }
 ```
 

@@ -57,8 +57,15 @@ public final class RestorableController<Target: Restorable> {
         }
     }
 
-    /// Persists the target's current state right now.
+    /// Set by `restoreIfAvailable()` when the saved file could not be read
+    /// (`RestoreDecision.startFreshWithoutSaving`): `save()` then does
+    /// nothing for the rest of the process, so the file is not overwritten.
+    public private(set) var isSavingSuspended = false
+
+    /// Persists the target's current state right now — unless
+    /// `isSavingSuspended`.
     public func save() async {
+        guard !isSavingSuspended else { return }
         do {
             try await store.save(target.snapshotForPersistence())
             lastError = nil
@@ -67,19 +74,22 @@ public final class RestorableController<Target: Restorable> {
         }
     }
 
-    /// Loads the last saved state, if any, and forwards it to the target.
+    /// Loads the last saved state, if any, and forwards it to the target,
+    /// decided by `RestoreStrategy.setAndForget`.
     ///
-    /// A missing file (first launch) or a corrupted one are both treated as
+    /// A missing file (first launch) or one that does not decode both mean
     /// "nothing to restore": the target simply keeps whatever state it
-    /// already has, rather than the app crashing or getting stuck.
+    /// already has, rather than the app crashing or getting stuck. A file
+    /// that could not be read suspends saving — see `isSavingSuspended`.
     public func restoreIfAvailable() async {
-        switch await store.load() {
-        case .loaded(let history):
+        switch await store.load(using: .setAndForget) {
+        case .restore(let history):
             target.restore(from: history)
             lastError = nil
-        case .missing:
+        case .startFresh:
             break
-        case .corrupted(let error):
+        case .startFreshWithoutSaving(let error):
+            isSavingSuspended = true
             lastError = error
         }
     }

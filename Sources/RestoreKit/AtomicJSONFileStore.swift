@@ -13,9 +13,15 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
         case loaded(State)
         /// Nothing has been saved yet (e.g. first launch). Not an error.
         case missing
-        /// A file exists but could not be decoded. Callers typically treat
-        /// this the same as `.missing` (start fresh) rather than crashing.
-        case corrupted(any Error)
+        /// A file is there but reading it failed with something other than
+        /// "no such file". It is most likely intact and only inaccessible
+        /// right now, which is why this is not `.undecodable`: a save over it
+        /// would lose what it holds. `RestoreStrategy.setAndForget` answers
+        /// it with `.startFreshWithoutSaving`.
+        case unreadable(any Error)
+        /// A file was read but could not be decoded. Nothing left to lose:
+        /// start fresh, and let the next save overwrite it.
+        case undecodable(any Error)
     }
 
     private let fileURL: URL
@@ -61,12 +67,15 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
         try data.write(to: fileURL, options: .atomic)
     }
 
-    /// Loads the previously saved state, if any.
+    /// Loads the previously saved state, if any. Most callers want
+    /// `load(using:)` with `RestoreStrategy.setAndForget`, which turns the
+    /// result into what to do.
     ///
     /// Reads first and lets the read say the file is missing, rather than
     /// asking `fileExists` (see `save(_:)`): a wrong "absent" here meant no
     /// restore at launch and the saved workspace overwritten by the next
-    /// change (#138).
+    /// change (#138). A read that fails for any other reason is
+    /// `.unreadable`, kept apart from `.undecodable` for the same reason.
     public func load() -> LoadResult {
         let data: Data
         do {
@@ -74,12 +83,12 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
         } catch  where Self.isMissingFile(error) {
             return .missing
         } catch {
-            return .corrupted(error)
+            return .unreadable(error)
         }
         do {
             return .loaded(try decoder.decode(State.self, from: data))
         } catch {
-            return .corrupted(error)
+            return .undecodable(error)
         }
     }
 

@@ -17,7 +17,7 @@ struct AtomicJSONFileStoreTests {
         switch await store.load() {
         case .missing:
             break // expected
-        case .loaded, .corrupted:
+        case .loaded, .unreadable, .undecodable:
             Issue.record("expected .missing for a file that was never written")
         }
     }
@@ -32,7 +32,7 @@ struct AtomicJSONFileStoreTests {
         switch await store.load() {
         case .loaded(let loaded):
             #expect(loaded == value)
-        case .missing, .corrupted:
+        case .missing, .unreadable, .undecodable:
             Issue.record("expected .loaded after a successful save")
         }
     }
@@ -46,13 +46,13 @@ struct AtomicJSONFileStoreTests {
         switch await store.load() {
         case .loaded(let loaded):
             #expect(loaded == .fixture("second"))
-        case .missing, .corrupted:
+        case .missing, .unreadable, .undecodable:
             Issue.record("expected .loaded after two saves")
         }
     }
 
-    @Test("a corrupted file is reported as .corrupted, not thrown as a crash")
-    func corruptedFileIsReportedNotThrown() async throws {
+    @Test("a file that does not decode is reported as .undecodable, not thrown as a crash")
+    func undecodableFileIsReportedNotThrown() async throws {
         let fileURL = temporaryFileURL()
         try FileManager.default.createDirectory(
             at: fileURL.deletingLastPathComponent(),
@@ -62,10 +62,10 @@ struct AtomicJSONFileStoreTests {
 
         let store = AtomicJSONFileStore<PDFPageArrangement>(fileURL: fileURL)
         switch await store.load() {
-        case .corrupted:
+        case .undecodable:
             break // expected
-        case .loaded, .missing:
-            Issue.record("expected .corrupted for unparsable content")
+        case .loaded, .missing, .unreadable:
+            Issue.record("expected .undecodable for unparsable content")
         }
     }
 
@@ -78,7 +78,7 @@ struct AtomicJSONFileStoreTests {
         switch await store.load() {
         case .missing:
             break // expected
-        case .loaded, .corrupted:
+        case .loaded, .unreadable, .undecodable:
             Issue.record("expected .missing after delete")
         }
 
@@ -107,10 +107,10 @@ struct AtomicJSONFileStoreTests {
         let store = AtomicJSONFileStore<PDFPageArrangement>(fileURL: fileURL)
 
         switch await store.load() {
-        case .corrupted:
+        case .unreadable:
             break // expected
-        case .loaded, .missing:
-            Issue.record("expected .corrupted for a directory at the state file's path")
+        case .loaded, .missing, .undecodable:
+            Issue.record("expected .unreadable for a directory at the state file's path")
         }
     }
 }
