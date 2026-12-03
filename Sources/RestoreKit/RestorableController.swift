@@ -32,28 +32,52 @@ public final class RestorableController<Target: Restorable> {
 
     private let target: Target
     private let store: AtomicJSONFileStore<PersistedHistory<Target.State>>
+    private let strategy: RestoreStrategy<PersistedHistory<Target.State>>
     private let phasesThatTriggerSave: Set<RestorePhase>
+    private let phasesThatTriggerRestore: Set<RestorePhase>
+    private let waitsForRestoreBeforeSaving: Bool
 
+    /// - Parameters:
+    ///   - strategy: decides what a load does with what the store found;
+    ///     `.setAndForget` unless the app needs its own answer for a case.
+    ///   - phasesThatTriggerSave: phases in which `handle(_:)` saves.
+    ///   - phasesThatTriggerRestore: phases in which `handle(_:)` restores.
+    ///     Pass `[]` for a target whose state lives on in memory while the
+    ///     app is in the background (a running game, say) and call
+    ///     `restoreIfAvailable()` once at launch instead — restoring on every
+    ///     return to `.active` would replace newer in-memory state.
+    ///   - waitsForRestoreBeforeSaving: when `true`, `save()` does nothing
+    ///     until the first `restoreIfAvailable()` has finished (see
+    ///     `hasRestored`). Without it, a save that lands before the launch
+    ///     restore — the app sent to the background right after launch, say —
+    ///     writes the target's still-empty state over the saved file. Off by
+    ///     default for compatibility: a controller that only ever saves would
+    ///     otherwise never write anything.
     public init(
         target: Target,
         fileURL: URL,
-        phasesThatTriggerSave: Set<RestorePhase> = [.background, .inactive]
+        strategy: RestoreStrategy<PersistedHistory<Target.State>> = .setAndForget,
+        phasesThatTriggerSave: Set<RestorePhase> = [.background, .inactive],
+        phasesThatTriggerRestore: Set<RestorePhase> = [.active],
+        waitsForRestoreBeforeSaving: Bool = false
     ) {
         self.target = target
         self.store = AtomicJSONFileStore(fileURL: fileURL)
+        self.strategy = strategy
         self.phasesThatTriggerSave = phasesThatTriggerSave
+        self.phasesThatTriggerRestore = phasesThatTriggerRestore
+        self.waitsForRestoreBeforeSaving = waitsForRestoreBeforeSaving
     }
 
     /// Reacts to a scene-phase change: saves when entering a phase listed
-    /// in `phasesThatTriggerSave`, restores when returning to `.active`.
+    /// in `phasesThatTriggerSave`, restores when entering one listed in
+    /// `phasesThatTriggerRestore` (by default: returning to `.active`).
     public func handle(_ phase: RestorePhase) async {
-        switch phase {
-        case .active:
+        if phasesThatTriggerRestore.contains(phase) {
             await restoreIfAvailable()
-        case .inactive, .background:
-            if phasesThatTriggerSave.contains(phase) {
-                await save()
-            }
+        }
+        if phasesThatTriggerSave.contains(phase) {
+            await save()
         }
     }
 
@@ -62,10 +86,15 @@ public final class RestorableController<Target: Restorable> {
     /// nothing for the rest of the process, so the file is not overwritten.
     public private(set) var isSavingSuspended = false
 
+    /// `true` once a `restoreIfAvailable()` has finished, whatever it decided.
+    public private(set) var hasRestored = false
+
     /// Persists the target's current state right now — unless
-    /// `isSavingSuspended`.
+    /// `isSavingSuspended`, or `waitsForRestoreBeforeSaving` and the first
+    /// restore hasn't finished yet.
     public func save() async {
         guard !isSavingSuspended else { return }
+        guard hasRestored || !waitsForRestoreBeforeSaving else { return }
         do {
             try await store.save(target.snapshotForPersistence())
             lastError = nil
@@ -75,14 +104,14 @@ public final class RestorableController<Target: Restorable> {
     }
 
     /// Loads the last saved state, if any, and forwards it to the target,
-    /// decided by `RestoreStrategy.setAndForget`.
+    /// decided by the controller's `strategy` (`.setAndForget` by default).
     ///
     /// A missing file (first launch) or one that does not decode both mean
     /// "nothing to restore": the target simply keeps whatever state it
     /// already has, rather than the app crashing or getting stuck. A file
     /// that could not be read suspends saving — see `isSavingSuspended`.
     public func restoreIfAvailable() async {
-        switch await store.load(using: .setAndForget) {
+        switch await store.load(using: strategy) {
         case .restore(let history):
             target.restore(from: history)
             lastError = nil
@@ -92,5 +121,6 @@ public final class RestorableController<Target: Restorable> {
             isSavingSuspended = true
             lastError = error
         }
+        hasRestored = true
     }
 }

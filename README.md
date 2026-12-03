@@ -42,7 +42,25 @@ stand-in state shape.
   `ScenePhase` changes: saves on `.background`/`.inactive`, restores on
   `.active` through `RestoreStrategy.setAndForget`; after
   `.startFreshWithoutSaving` its `save()` does nothing for the rest of
-  the process (`isSavingSuspended`).
+  the process (`isSavingSuspended`). Both are adjustable in `init`:
+  `strategy:` takes an app's own `RestoreStrategy`, and
+  `phasesThatTriggerRestore: []` stops restoring on every return to
+  `.active` — for state that lives on in memory while the app is in the
+  background (a running game), where only the launch should restore:
+
+  ```swift
+  let controller = RestorableController(
+      target: game,
+      fileURL: url,
+      strategy: .dropBrokenEntries,        // the app's own strategy
+      phasesThatTriggerRestore: [],        // restore once, at launch
+      waitsForRestoreBeforeSaving: true    // no save before that restore
+  )
+  ```
+
+  `waitsForRestoreBeforeSaving` closes the launch race: a save that lands
+  before the first `restoreIfAvailable()` has finished would write the
+  still-empty state over the file. `hasRestored` tells when it is done.
 - **`RestorePhase`** — mirrors `ScenePhase` without importing SwiftUI, so
   the core logic builds and tests without a SwiftUI dependency; a
   `ScenePhase.asRestorePhase` bridge is provided when SwiftUI is
