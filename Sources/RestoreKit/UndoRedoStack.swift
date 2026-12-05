@@ -19,10 +19,17 @@ public struct UndoRedoStack<State: Sendable>: Sendable {
     /// Creates a stack pre-filled with `elements` (oldest first, newest
     /// last), trimmed to `capacity` if needed. Used when restoring a
     /// previously persisted history.
-    public init(capacity: Int = 10, elements: [State]) {
+    ///
+    /// `elements` is `consuming`: the stack takes over the caller's array
+    /// instead of copying it, and trims it in place when it is uniquely
+    /// referenced.
+    public init(capacity: Int = 10, elements: consuming [State]) {
         precondition(capacity > 0, "capacity must be greater than zero")
         self.capacity = capacity
-        self.storage = Array(elements.suffix(capacity))
+        if elements.count > capacity {
+            elements.removeFirst(elements.count - capacity)
+        }
+        self.storage = elements
     }
 
     public var isEmpty: Bool { storage.isEmpty }
@@ -34,11 +41,16 @@ public struct UndoRedoStack<State: Sendable>: Sendable {
 
     /// Pushes a new entry on top, dropping the oldest one if `capacity`
     /// would otherwise be exceeded.
-    public mutating func push(_ state: State) {
-        storage.append(state)
-        if storage.count > capacity {
-            storage.removeFirst(storage.count - capacity)
+    ///
+    /// `state` is `consuming`: a caller handing over a value it no longer
+    /// needs (the last use of a local, a temporary) moves it onto the stack
+    /// without a copy. The oldest entry is dropped *before* appending, so a
+    /// full stack never grows past `capacity` and never reallocates.
+    public mutating func push(_ state: consuming State) {
+        if storage.count >= capacity {
+            storage.removeFirst(storage.count - capacity + 1)
         }
+        storage.append(state)
     }
 
     /// Removes and returns the most recently pushed entry, or `nil` if the
