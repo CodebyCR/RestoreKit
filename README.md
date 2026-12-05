@@ -92,9 +92,9 @@ struct RootView: View {
 
     var body: some View {
         ContentView()
-            .task { await controller.restoreIfAvailable() }
+            .task(name: "Restore saved state") { await controller.restoreIfAvailable() }
             .onChange(of: scenePhase) { _, newPhase in
-                Task { await controller.handle(newPhase.asRestorePhase) }
+                Task(name: "Handle scene phase") { await controller.handle(newPhase.asRestorePhase) }
             }
     }
 }
@@ -138,6 +138,23 @@ swift test -c release --filter RestoreKitPerformanceTests
 Restoring a full history (`persistedHistory()` → `restore(from:)`, 100
 entries per stack) went from ≈183 M to ≈73 M instructions (−60 %) with the
 ownership work; the other paths stayed within noise.
+
+## Logging
+
+Nothing fails silently. Every error is thrown, returned as a value
+(`LoadResult`, `RestoreDecision`) or kept in `RestorableController.lastError`
+— and logged to the unified log, subsystem `RestoreKit`: category `Store` for
+file operations (a failed save or delete, a file that could not be read or
+decoded), category `Controller` for decisions (restored, started fresh and
+why, saving suspended, a skipped save). Error domain and code are public;
+descriptions and file names are private. In Console: `subsystem:RestoreKit`.
+
+A file that does not decode still starts fresh, but its decoding error stays
+in `lastError`, so an app can tell a first launch from lost saved state.
+
+Name the tasks that drive the controller (`.task(name:)`, `Task(name:)`, as
+above): the names show up in Instruments' Swift Tasks view and in the
+debugger.
 
 ## Agent skills
 

@@ -121,4 +121,35 @@ struct RestorableControllerTests {
         await RestorableController(target: reader, fileURL: fileURL).restoreIfAvailable()
         #expect(reader.stateMachine.current == .fixture("only-saved"))
     }
+
+    @Test("an undecodable file starts fresh but keeps its decoding error in lastError")
+    func undecodableFileReportsItsError() async throws {
+        let fileURL = temporaryFileURL()
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: fileURL)
+
+        let model = FixtureGridViewModel(initial: .fixture("fresh"))
+        let controller = RestorableController(target: model, fileURL: fileURL)
+        await controller.restoreIfAvailable()
+
+        #expect(controller.hasRestored)
+        #expect(controller.lastError is DecodingError)
+        #expect(!controller.isSavingSuspended)
+        #expect(model.stateMachine.current == .fixture("fresh"))
+
+        // Not suspended: the next save replaces the broken file and clears the error.
+        await controller.save()
+        #expect(controller.lastError == nil)
+        let reloaded = FixtureGridViewModel(initial: .empty)
+        await RestorableController(target: reloaded, fileURL: fileURL).restoreIfAvailable()
+        #expect(reloaded.stateMachine.current == .fixture("fresh"))
+    }
+
+    @Test("a first launch (no file) starts fresh without an error")
+    func missingFileHasNoError() async {
+        let controller = RestorableController(target: FixtureGridViewModel(), fileURL: temporaryFileURL())
+        await controller.restoreIfAvailable()
+        #expect(controller.hasRestored)
+        #expect(controller.lastError == nil)
+    }
 }

@@ -22,6 +22,14 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
         /// A file was read but could not be decoded. Nothing left to lose:
         /// start fresh, and let the next save overwrite it.
         case undecodable(any Error)
+
+        /// The error behind `.unreadable` / `.undecodable`, `nil` otherwise.
+        var failure: (any Error)? {
+            switch self {
+            case .loaded, .missing: nil
+            case .unreadable(let error), .undecodable(let error): error
+            }
+        }
     }
 
     private let fileURL: URL
@@ -58,13 +66,22 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
     /// "does it exist yet?" branch: `FileManager.fileExists` is not trusted in
     /// an app-group container, where it has reported a present file absent —
     /// which made `moveItem` throw "file exists" and lost the save (#138).
+    ///
+    /// A failure is logged (category `Store`) and rethrown.
     public func save(_ state: State) throws {
-        let data = try encoder.encode(state)
-        try FileManager.default.createDirectory(
-            at: fileURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try data.write(to: fileURL, options: .atomic)
+        do {
+            let data = try encoder.encode(state)
+            try FileManager.default.createDirectory(
+                at: fileURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try data.write(to: fileURL, options: .atomic)
+        } catch {
+            RestoreKitLog.store.error(
+                "Saving \(self.fileURL.lastPathComponent, privacy: .private) failed: \(error.restoreKitCode, privacy: .public) – \(String(describing: error), privacy: .private)"
+            )
+            throw error
+        }
     }
 
     /// Loads the previously saved state, if any. Most callers want
@@ -76,29 +93,44 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
     /// restore at launch and the saved workspace overwritten by the next
     /// change (#138). A read that fails for any other reason is
     /// `.unreadable`, kept apart from `.undecodable` for the same reason.
+    ///
+    /// Both failures are logged (category `Store`) with the underlying error,
+    /// which the result also carries.
     public func load() -> LoadResult {
         let data: Data
         do {
             data = try Data(contentsOf: fileURL)
         } catch  where Self.isMissingFile(error) {
+            RestoreKitLog.store.debug("No saved file yet at \(self.fileURL.lastPathComponent, privacy: .private)")
             return .missing
         } catch {
+            RestoreKitLog.store.error(
+                "Reading \(self.fileURL.lastPathComponent, privacy: .private) failed: \(error.restoreKitCode, privacy: .public) – \(String(describing: error), privacy: .private)"
+            )
             return .unreadable(error)
         }
         do {
             return .loaded(try decoder.decode(State.self, from: data))
         } catch {
+            RestoreKitLog.store.error(
+                "Decoding \(self.fileURL.lastPathComponent, privacy: .private) (\(data.count, privacy: .public) bytes) failed: \(error.restoreKitCode, privacy: .public) – \(String(describing: error), privacy: .private)"
+            )
             return .undecodable(error)
         }
     }
 
     /// Removes the saved file, if any. Not an error if there is nothing to
-    /// remove.
+    /// remove. Any other failure is logged (category `Store`) and rethrown.
     public func delete() throws {
         do {
             try FileManager.default.removeItem(at: fileURL)
         } catch  where Self.isMissingFile(error) {
-            return
+            RestoreKitLog.store.debug("Nothing to delete at \(self.fileURL.lastPathComponent, privacy: .private)")
+        } catch {
+            RestoreKitLog.store.error(
+                "Deleting \(self.fileURL.lastPathComponent, privacy: .private) failed: \(error.restoreKitCode, privacy: .public) – \(String(describing: error), privacy: .private)"
+            )
+            throw error
         }
     }
 

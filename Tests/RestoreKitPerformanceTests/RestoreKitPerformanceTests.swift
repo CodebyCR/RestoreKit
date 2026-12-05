@@ -120,14 +120,14 @@ final class RestoreKitPerformanceTests: XCTestCase {
         )
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("RestoreKitPerformance-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
         let store = AtomicJSONFileStore<PersistedHistory<BenchmarkState>>(
             fileURL: directory.appendingPathComponent("history.json")
         )
 
         measure(metrics: metrics) {
             let done = expectation(description: "save and load")
-            Task.detached {
+            Task.detached(name: "Store save and load") {
                 defer { done.fulfill() }
                 do {
                     for _ in 0..<10 {

@@ -67,9 +67,9 @@ struct EditorApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(model: model)
-                .task { await controller.restoreIfAvailable() }
+                .task(name: "Restore saved state") { await controller.restoreIfAvailable() }
                 .onChange(of: scenePhase) { _, phase in
-                    Task { await controller.handle(phase.asRestorePhase) }
+                    Task(name: "Handle scene phase") { await controller.handle(phase.asRestorePhase) }
                 }
         }
     }
@@ -126,8 +126,14 @@ For UI tests, point `fileURL` at a temporary file so runs don't share state.
 
 ## Pitfalls
 
-- `lastError` and `isSavingSuspended` are observable — log them; a suspended controller saves
-  nothing for the rest of the process by design.
+- RestoreKit logs every failure and decision itself (subsystem `RestoreKit`, categories `Store` /
+  `Controller`; Console filter `subsystem:RestoreKit`). Still surface `lastError` and
+  `isSavingSuspended` in the app (they are observable): after a restore, a non-nil `lastError`
+  with `hasRestored` means the saved state was discarded (undecodable) or saving is suspended
+  (unreadable) — a suspended controller saves nothing for the rest of the process by design.
+- Give every task a name (`.task(name:)`, `Task(name:)`) — it shows up in Instruments and the
+  debugger. Never `try?` around RestoreKit calls: the store throws or returns its errors for a
+  reason.
 - One controller per file. Several scenes writing the same file are not supported yet (README,
   "Open question").
 - Never call `FileManager.fileExists` before loading in your own code: in app-group containers it
