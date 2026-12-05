@@ -13,13 +13,18 @@ import Observation
 ///
 ///     var body: some View {
 ///         ContentView()
-///             .task { await controller.restoreIfAvailable() }
+///             .task(name: "Restore saved state", priority: .userInitiated) { await controller.restoreIfAvailable() }
 ///             .onChange(of: scenePhase) { _, newPhase in
-///                 Task { await controller.handle(newPhase.asRestorePhase) }
+///                 Task(name: "Handle scene phase", priority: .userInitiated) { await controller.handle(newPhase.asRestorePhase) }
 ///             }
 ///     }
 /// }
 /// ```
+///
+/// Both tasks are named (they show up in Instruments and the debugger) and run
+/// `.userInitiated`: the launch restore decides what the user sees first, and
+/// the save on `.inactive`/`.background` has to finish before the app is
+/// suspended — at a lower priority it could still be waiting when that happens.
 ///
 /// Note: this only ever persists the current state, not who else may be
 /// concurrently writing to the same file — running several scenes against
@@ -91,10 +96,18 @@ public final class RestorableController<Target: Restorable> {
 
     /// Persists the target's current state right now — unless
     /// `isSavingSuspended`, or `waitsForRestoreBeforeSaving` and the first
-    /// restore hasn't finished yet.
+    /// restore hasn't finished yet. Skipped saves are logged (category
+    /// `Controller`); a failed save is logged by the store and kept in
+    /// `lastError`.
     public func save() async {
-        guard !isSavingSuspended else { return }
-        guard hasRestored || !waitsForRestoreBeforeSaving else { return }
+        guard !isSavingSuspended else {
+            RestoreKitLog.controller.notice("Save skipped: saving is suspended because the saved file could not be read")
+            return
+        }
+        guard hasRestored || !waitsForRestoreBeforeSaving else {
+            RestoreKitLog.controller.debug("Save skipped: the launch restore has not finished yet")
+            return
+        }
         do {
             try await store.save(target.snapshotForPersistence())
             lastError = nil
@@ -109,17 +122,33 @@ public final class RestorableController<Target: Restorable> {
     /// A missing file (first launch) or one that does not decode both mean
     /// "nothing to restore": the target simply keeps whatever state it
     /// already has, rather than the app crashing or getting stuck. A file
-    /// that could not be read suspends saving — see `isSavingSuspended`.
+    /// that does not decode still leaves its error in `lastError`, so the app
+    /// can tell "first launch" from "saved state was lost". A file that could
+    /// not be read suspends saving — see `isSavingSuspended`.
+    ///
+    /// Every outcome is logged (category `Controller`).
     public func restoreIfAvailable() async {
-        switch await store.load(using: strategy) {
+        let result = await store.load()
+        switch strategy.decide(result) {
         case .restore(let history):
             target.restore(from: history)
             lastError = nil
+            RestoreKitLog.controller.info("Restored the saved state")
         case .startFresh:
-            break
+            lastError = result.failure
+            if let failure = result.failure {
+                RestoreKitLog.controller.error(
+                    "Saved state discarded, starting fresh: \(failure.restoreKitCode, privacy: .public)"
+                )
+            } else {
+                RestoreKitLog.controller.info("Nothing to restore, starting fresh")
+            }
         case .startFreshWithoutSaving(let error):
             isSavingSuspended = true
             lastError = error
+            RestoreKitLog.controller.error(
+                "Saved file could not be read, starting fresh and suspending saves for this run: \(error.restoreKitCode, privacy: .public)"
+            )
         }
         hasRestored = true
     }

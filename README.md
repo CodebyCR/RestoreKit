@@ -92,9 +92,9 @@ struct RootView: View {
 
     var body: some View {
         ContentView()
-            .task { await controller.restoreIfAvailable() }
+            .task(name: "Restore saved state", priority: .userInitiated) { await controller.restoreIfAvailable() }
             .onChange(of: scenePhase) { _, newPhase in
-                Task { await controller.handle(newPhase.asRestorePhase) }
+                Task(name: "Handle scene phase", priority: .userInitiated) { await controller.handle(newPhase.asRestorePhase) }
             }
     }
 }
@@ -117,6 +117,72 @@ source files, drag-gesture batching, the size guard for very large grids,
 and page rotation are all app-level concerns that sit on top of this
 package, not inside it.
 
+## Performance
+
+The hot paths of `UndoRedoStack`, `RestorableStateMachine` and
+`PersistedHistory.init` are `@inlinable`: the app's module specializes them
+for its own `State` instead of calling a generic implementation across the
+module boundary, where every copy, move and destroy of a `State` is a
+runtime call through its type metadata. Their storage is
+`@usableFromInline internal` for that — still not public API.
+
+They also move values instead of copying them: `UndoRedoStack.push(_:)`,
+`RestorableStateMachine.apply(_:)`, `restore(from:)`,
+`setCurrentWithoutHistory(_:)` and `UndoRedoStack.init(capacity:elements:)`
+take their argument `consuming`, and the state machine moves states between
+`current` and the stacks with `swap` — no copy, no destroy. Pass a value as its
+last use (a fresh value, a local you don't touch afterwards) and it is moved
+in for free; a caller that keeps using its value gets exactly the one copy it
+needs, and its value stays untouched.
+
+`Tests/RestoreKitPerformanceTests` measures the hot paths with XCTest
+(public API only, so it runs optimized):
+
+```bash
+swift test -c release --filter RestoreKitPerformanceTests
+```
+
+Against 1.1.0 (instructions retired, release build):
+
+| Path | 1.1.0 | now |
+|---|---|---|
+| apply / undo / redo | ≈346 M | ≈39 M (−89 %) |
+| `persistedHistory()` → `restore(from:)` | ≈183 M | ≈18 M (−90 %) |
+| stack push, stack init, store save + load | — | within noise |
+
+Ownership alone took the restore path to ≈73 M; specialization across the
+module boundary did the rest, and nearly all of the apply/undo/redo gain.
+`AtomicJSONFileStore` and `RestorableController` stay non-inlinable: the
+store's time is JSON and the file system, the controller runs a few times per
+app session.
+
+## Logging
+
+Nothing fails silently. Every error is thrown, returned as a value
+(`LoadResult`, `RestoreDecision`) or kept in `RestorableController.lastError`
+— and logged to the unified log, subsystem `RestoreKit`: category `Store` for
+file operations (a failed save or delete, a file that could not be read or
+decoded), category `Controller` for decisions (restored, started fresh and
+why, saving suspended, a skipped save). Error domain and code are public;
+descriptions and file names are private. In Console: `subsystem:RestoreKit`.
+
+A file that does not decode still starts fresh, but its decoding error stays
+in `lastError`, so an app can tell a first launch from lost saved state.
+
+Name the tasks that drive the controller (`.task(name:)`, `Task(name:)`, as
+above): the names show up in Instruments' Swift Tasks view and in the
+debugger. Run them `.userInitiated`: the launch restore decides what the user
+sees first, and the save on `.inactive`/`.background` has to finish before
+the app is suspended — at `.utility` or `.background` it could still be
+queued when that happens.
+
+## Agent skills
+
+`.claude/skills/` holds two skills for coding agents working with this
+package: `adopting-restorekit` (wiring RestoreKit into an app) and
+`restorekit-performance` (running the suite, comparing against a baseline,
+the ownership rules for hot paths).
+
 ## Open question
 
 Multiple simultaneous scenes (e.g. two windows on iPadOS) writing through
@@ -127,5 +193,6 @@ concept doc for the discussion.
 
 ## Requirements
 
-iOS 17+ / macOS 14+, Swift 6 tools. Tests use the Swift Testing framework
-(`import Testing`).
+iOS 17+ / macOS 14+, Swift 6 tools. Unit tests use the Swift Testing
+framework (`import Testing`); the performance tests use XCTest's `measure`,
+which Swift Testing does not offer.
