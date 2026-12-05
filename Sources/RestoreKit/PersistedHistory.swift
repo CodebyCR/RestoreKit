@@ -17,6 +17,7 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
     /// for cleanup policies (e.g. discarding very old, orphaned entries).
     public var savedAt: Date
 
+    @inlinable
     public init(current: State, undoStack: [State], redoStack: [State], savedAt: Date = Date()) {
         self.current = current
         self.undoStack = undoStack

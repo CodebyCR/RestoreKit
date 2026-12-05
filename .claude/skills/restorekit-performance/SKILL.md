@@ -28,12 +28,12 @@ A plain `swift test` also runs the suite (in debug) — that checks it still pas
 2. Apply the change, run again, compare per test. Treat < 2 % instruction changes as noise.
 3. Put the table in the PR description.
 
-Reference (Apple Silicon, Swift 6.4, release), after the 1.2.0 ownership work:
+Reference (Apple Silicon, Swift 6.4, release), after the 1.2.0 ownership and `@inlinable` work:
 
 | Test | Time | Instructions |
 |---|---|---|
-| `testApplyUndoRedo` | ≈12 ms | ≈347 M |
-| `testPersistedHistoryRoundTrip` | ≈2.6 ms | ≈73 M (was ≈183 M) |
+| `testApplyUndoRedo` | ≈1.6 ms | ≈39 M (1.1.0: ≈346 M) |
+| `testPersistedHistoryRoundTrip` | ≈0.7 ms | ≈18 M (1.1.0: ≈183 M) |
 | `testStackPushBeyondCapacity` | ≈3.2 ms | ≈79 M |
 | `testStackPushBeyondLargeCapacity` | ≈4.7 ms | ≈123 M |
 | `testStackInitFromElementsWithinCapacity` | ≈0.3 ms | ≈9 M |
@@ -51,10 +51,30 @@ Reference (Apple Silicon, Swift 6.4, release), after the 1.2.0 ownership work:
 - `BenchmarkState` is deliberately ARC-heavy (a `String` and two arrays); keep that, it is what
   makes copy regressions visible.
 
+## Generic code across the module boundary
+
+A generic function from another module is **not specialized** for the client's `State` unless its
+body is visible to the client: then every copy, move and destroy of a `State` is a runtime
+value-witness call through type metadata. Cross-module optimization does not cover this (checked:
+only `init` and the `elements` getter were specialized before). So:
+
+- Hot paths are `@inlinable` (`UndoRedoStack`, `RestorableStateMachine` except `init`,
+  `PersistedHistory.init`). What they touch is `@usableFromInline internal` — `storage`,
+  `_current`, `undoStack`, `redoStack`; the public `current` is a get-only `@inlinable` view of
+  `_current`.
+- Inlinable code may only use `public` / `@usableFromInline` declarations; keep those internals out
+  of the public API and out of the README.
+- Don't make the store or controller inlinable: JSON/file I/O and a few calls per session
+  dominate, and inlining would pin their internals.
+- Verify after changing a hot path: build release with tests, then
+  `nm <test binary> | swift demangle | grep specialized`, and
+  `otool -tV <test binary> | swift demangle` to confirm the test functions no longer `bl` into
+  the generic `push`/`apply`/…. The test binary is
+  `.build/out/Products/Release/RestoreKitPerformanceTests.xctest/Contents/MacOS/RestoreKitPerformanceTests`.
+
 ## Ownership rules for hot paths
 
-The package is generic and, across module boundaries, **not specialized** for the client's
-`State`: every copy of a `State` is a runtime value-witness call plus retains. So:
+Copies that remain after specialization still cost retains for every reference-counted field. So:
 
 - **Parameters that are stored go `consuming`** (`push(_:)`, `apply(_:)`, `restore(from:)`,
   `setCurrentWithoutHistory(_:)`, `UndoRedoStack.init(capacity:elements:)`). The caller's last use

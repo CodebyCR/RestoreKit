@@ -119,7 +119,14 @@ package, not inside it.
 
 ## Performance
 
-Hot paths move values instead of copying them: `UndoRedoStack.push(_:)`,
+The hot paths of `UndoRedoStack`, `RestorableStateMachine` and
+`PersistedHistory.init` are `@inlinable`: the app's module specializes them
+for its own `State` instead of calling a generic implementation across the
+module boundary, where every copy, move and destroy of a `State` is a
+runtime call through its type metadata. Their storage is
+`@usableFromInline internal` for that — still not public API.
+
+They also move values instead of copying them: `UndoRedoStack.push(_:)`,
 `RestorableStateMachine.apply(_:)`, `restore(from:)`,
 `setCurrentWithoutHistory(_:)` and `UndoRedoStack.init(capacity:elements:)`
 take their argument `consuming`, and the state machine moves states between
@@ -135,9 +142,19 @@ needs, and its value stays untouched.
 swift test -c release --filter RestoreKitPerformanceTests
 ```
 
-Restoring a full history (`persistedHistory()` → `restore(from:)`, 100
-entries per stack) went from ≈183 M to ≈73 M instructions (−60 %) with the
-ownership work; the other paths stayed within noise.
+Against 1.1.0 (instructions retired, release build):
+
+| Path | 1.1.0 | now |
+|---|---|---|
+| apply / undo / redo | ≈346 M | ≈39 M (−89 %) |
+| `persistedHistory()` → `restore(from:)` | ≈183 M | ≈18 M (−90 %) |
+| stack push, stack init, store save + load | — | within noise |
+
+Ownership alone took the restore path to ≈73 M; specialization across the
+module boundary did the rest, and nearly all of the apply/undo/redo gain.
+`AtomicJSONFileStore` and `RestorableController` stay non-inlinable: the
+store's time is JSON and the file system, the controller runs a few times per
+app session.
 
 ## Logging
 
