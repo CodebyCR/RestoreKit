@@ -92,9 +92,9 @@ struct RootView: View {
 
     var body: some View {
         ContentView()
-            .task(name: "Restore saved state") { await controller.restoreIfAvailable() }
+            .task(name: "Restore saved state", priority: .userInitiated) { await controller.restoreIfAvailable() }
             .onChange(of: scenePhase) { _, newPhase in
-                Task(name: "Handle scene phase") { await controller.handle(newPhase.asRestorePhase) }
+                Task(name: "Handle scene phase", priority: .userInitiated) { await controller.handle(newPhase.asRestorePhase) }
             }
     }
 }
@@ -154,7 +154,10 @@ in `lastError`, so an app can tell a first launch from lost saved state.
 
 Name the tasks that drive the controller (`.task(name:)`, `Task(name:)`, as
 above): the names show up in Instruments' Swift Tasks view and in the
-debugger.
+debugger. Run them `.userInitiated`: the launch restore decides what the user
+sees first, and the save on `.inactive`/`.background` has to finish before
+the app is suspended — at `.utility` or `.background` it could still be
+queued when that happens.
 
 ## Agent skills
 

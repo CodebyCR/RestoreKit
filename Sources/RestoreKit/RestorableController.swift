@@ -13,13 +13,18 @@ import Observation
 ///
 ///     var body: some View {
 ///         ContentView()
-///             .task(name: "Restore saved state") { await controller.restoreIfAvailable() }
+///             .task(name: "Restore saved state", priority: .userInitiated) { await controller.restoreIfAvailable() }
 ///             .onChange(of: scenePhase) { _, newPhase in
-///                 Task(name: "Handle scene phase") { await controller.handle(newPhase.asRestorePhase) }
+///                 Task(name: "Handle scene phase", priority: .userInitiated) { await controller.handle(newPhase.asRestorePhase) }
 ///             }
 ///     }
 /// }
 /// ```
+///
+/// Both tasks are named (they show up in Instruments and the debugger) and run
+/// `.userInitiated`: the launch restore decides what the user sees first, and
+/// the save on `.inactive`/`.background` has to finish before the app is
+/// suspended — at a lower priority it could still be waiting when that happens.
 ///
 /// Note: this only ever persists the current state, not who else may be
 /// concurrently writing to the same file — running several scenes against

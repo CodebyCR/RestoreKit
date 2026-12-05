@@ -67,9 +67,9 @@ struct EditorApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(model: model)
-                .task(name: "Restore saved state") { await controller.restoreIfAvailable() }
+                .task(name: "Restore saved state", priority: .userInitiated) { await controller.restoreIfAvailable() }
                 .onChange(of: scenePhase) { _, phase in
-                    Task(name: "Handle scene phase") { await controller.handle(phase.asRestorePhase) }
+                    Task(name: "Handle scene phase", priority: .userInitiated) { await controller.handle(phase.asRestorePhase) }
                 }
         }
     }
@@ -132,7 +132,9 @@ For UI tests, point `fileURL` at a temporary file so runs don't share state.
   with `hasRestored` means the saved state was discarded (undecodable) or saving is suspended
   (unreadable) — a suspended controller saves nothing for the rest of the process by design.
 - Give every task a name (`.task(name:)`, `Task(name:)`) — it shows up in Instruments and the
-  debugger. Never `try?` around RestoreKit calls: the store throws or returns its errors for a
+  debugger — and run it `.userInitiated`: the launch restore decides the first screen, and the
+  save on `.inactive`/`.background` must finish before suspension. Don't lower it to `.utility` /
+  `.background` to "save in the background"; the write is already off the main actor. Never `try?` around RestoreKit calls: the store throws or returns its errors for a
   reason.
 - One controller per file. Several scenes writing the same file are not supported yet (README,
   "Open question").

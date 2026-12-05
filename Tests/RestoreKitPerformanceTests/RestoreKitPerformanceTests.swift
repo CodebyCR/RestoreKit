@@ -127,7 +127,9 @@ final class RestoreKitPerformanceTests: XCTestCase {
 
         measure(metrics: metrics) {
             let done = expectation(description: "save and load")
-            Task.detached(name: "Store save and load") {
+            // `.userInitiated`, so the work is not scheduled like background work
+            // (efficiency cores, throttling), which would skew the numbers.
+            Task.detached(name: "Store save and load", priority: .userInitiated) {
                 defer { done.fulfill() }
                 do {
                     for _ in 0..<10 {

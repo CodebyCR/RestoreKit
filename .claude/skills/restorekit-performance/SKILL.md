@@ -45,7 +45,8 @@ Reference (Apple Silicon, Swift 6.4, release), after the 1.2.0 ownership work:
 - Build inputs **outside** `measure { }` (`BenchmarkState.pool(_:)`), so the block times RestoreKit.
 - Do a fixed amount of work and assert on the result, so the optimizer can't drop it.
 - `@MainActor` on tests that touch `RestorableStateMachine`; async store calls go through a named
-  `Task.detached(name:)` + `expectation` + `wait(for:)` inside the block.
+  `Task.detached(name:priority: .userInitiated)` + `expectation` + `wait(for:)` inside the block —
+  a lower priority can land on efficiency cores and skew the numbers.
 - No `try?`: clean up with `addTeardownBlock { try … }`, so a failed cleanup is reported.
 - `BenchmarkState` is deliberately ARC-heavy (a `String` and two arrays); keep that, it is what
   makes copy regressions visible.
