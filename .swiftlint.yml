@@ -1,0 +1,94 @@
+# SwiftLint configuration for RestoreKit, aligned with PDF Organizer.
+# Reference: https://realm.github.io/SwiftLint/rule-directory.html
+
+excluded:
+  - .build
+  - .swiftpm
+
+opt_in_rules:
+  # Apple / Swift API-design-guideline alignment.
+  - closure_end_indentation
+  - closure_spacing
+  - contains_over_filter_count
+  - contains_over_filter_is_empty
+  - contains_over_first_not_nil
+  - convenience_type
+  - discouraged_optional_boolean
+  - empty_count
+  - empty_string
+  - explicit_init
+  - fatal_error_message
+  - first_where
+  - force_unwrapping
+  - identical_operands
+  - implicitly_unwrapped_optional
+  - joined_default_parameter
+  - last_where
+  - legacy_multiple
+  - literal_expression_end_indentation
+  - modifier_order
+  - multiline_arguments
+  - multiline_parameters
+  - operator_usage_whitespace
+  - overridden_super_call
+  # Key paths over closures that only read a property; view-owned state stays private.
+  - prefer_key_path
+  - prefer_self_in_static_references
+  - prefer_self_type_over_type_of_self
+  - private_swiftui_state
+  - redundant_nil_coalescing
+  - redundant_type_annotation
+  - toggle_bool
+  - unneeded_parentheses_in_closure_argument
+  - vertical_whitespace_closing_braces
+  - vertical_whitespace_opening_braces
+  - yoda_condition
+
+disabled_rules:
+  - todo
+  # Owned by swift-format (`.swift-format`), which decides these differently and has no
+  # option to agree: it puts `{` on its own line after a wrapped condition or signature, and it
+  # sorts imports case-sensitively (`RestoreKit` before `os`). One tool per question.
+  - opening_brace
+
+# Swift 6 data-isolation code and SwiftUI view builders read more clearly
+# with slightly more headroom than the stock defaults.
+line_length:
+  warning: 120
+  error: 160
+  ignores_urls: true
+  ignores_function_declarations: true
+  ignores_comments: true
+  # os_log messages (`OSLogMessage`) can't be split with `+`, so a long log line stays one line.
+  ignores_interpolated_strings: true
+
+function_body_length:
+  warning: 60
+  error: 100
+
+type_body_length:
+  warning: 300
+  error: 400
+
+file_length:
+  warning: 400
+  error: 600
+  ignore_comment_only_lines: true
+
+cyclomatic_complexity:
+  warning: 12
+  error: 20
+
+identifier_name:
+  min_length:
+    warning: 2
+  excluded:
+    - id
+    - x
+    - y
+    - i
+
+trailing_whitespace:
+  ignores_empty_lines: false
+
+reporter: "xcode"
