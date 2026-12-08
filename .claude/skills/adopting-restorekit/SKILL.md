@@ -54,7 +54,7 @@ final class EditorModel: Restorable {
         stateMachine.persistedHistory()
     }
 
-    func restore(from history: PersistedHistory<Arrangement>) {
+    func restore(from history: consuming PersistedHistory<Arrangement>) {
         stateMachine.restore(from: history)   // last use: moved, not copied
     }
 }

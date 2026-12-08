@@ -37,9 +37,10 @@ extension StateMachineRestorable {
         stateMachine.persistedHistory()
     }
 
-    /// `stateMachine.restore(from:)`.
+    /// `stateMachine.restore(from:)`, moving `history` through instead of
+    /// copying it.
     @inlinable
-    public func restore(from history: PersistedHistory<State>) {
+    public func restore(from history: consuming PersistedHistory<State>) {
         stateMachine.restore(from: history)
     }
 }
