@@ -1,0 +1,29 @@
+#!/bin/sh
+# Formats the staged Swift files with swift-format before every commit.
+# Enable once per clone:  git config core.hooksPath .githooks
+#
+# Only fully staged files are formatted and re-staged. A partially staged file (`git add -p`)
+# is left alone and named, because formatting it would also stage the hunks held back.
+
+set -eu
+
+cd "$(git rev-parse --show-toplevel)"
+
+if ! xcrun --find swift-format >/dev/null 2>&1; then
+    echo "pre-commit: swift-format not found (xcrun swift-format); commit not formatted." >&2
+    exit 0
+fi
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR -- '*.swift')
+[ -n "$staged" ] || exit 0
+partial=$(git diff --name-only -- '*.swift')
+
+printf '%s\n' "$staged" | while IFS= read -r file; do
+    if printf '%s\n' "$partial" | grep -Fxq -- "$file"; then
+        echo "pre-commit: '$file' is partially staged and was not formatted." >&2
+        echo "            Run: scripts/swift-format.sh format \"$file\"" >&2
+        continue
+    fi
+    scripts/swift-format.sh format "$file"
+    git add -- "$file"
+done

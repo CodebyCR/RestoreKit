@@ -53,7 +53,7 @@ struct RestorableControllerTests {
         let controller = RestorableController(target: model, fileURL: fileURL, phasesThatTriggerRestore: [])
 
         await controller.handle(.background)
-        model.stateMachine.apply(.fixture("b"))   // changed after the save
+        model.stateMachine.apply(.fixture("b")) // changed after the save
         await controller.handle(.active)
 
         #expect(model.stateMachine.current == .fixture("b"))
@@ -69,7 +69,11 @@ struct RestorableControllerTests {
         let firstModel = FixtureGridViewModel(initial: .fixture("saved"))
         await RestorableController(target: firstModel, fileURL: fileURL).save()
 
-        let replacement = PersistedHistory(current: PDFPageArrangement.fixture("strategy"), undoStack: [], redoStack: [])
+        let replacement = PersistedHistory(
+            current: PDFPageArrangement.fixture("strategy"),
+            undoStack: [],
+            redoStack: []
+        )
         let strategy = RestoreStrategy<PersistedHistory<PDFPageArrangement>> { result in
             guard case .loaded = result else { return .startFresh }
             return .restore(replacement)
@@ -91,8 +95,10 @@ struct RestorableControllerTests {
         // Next launch: the app goes to the background before restoring.
         let model = FixtureGridViewModel(initial: .empty)
         let controller = RestorableController(
-            target: model, fileURL: fileURL,
-            phasesThatTriggerRestore: [], waitsForRestoreBeforeSaving: true
+            target: model,
+            fileURL: fileURL,
+            phasesThatTriggerRestore: [],
+            waitsForRestoreBeforeSaving: true
         )
         await controller.handle(.background)
         #expect(!controller.hasRestored)
@@ -125,7 +131,10 @@ struct RestorableControllerTests {
     @Test("an undecodable file starts fresh but keeps its decoding error in lastError")
     func undecodableFileReportsItsError() async throws {
         let fileURL = temporaryFileURL()
-        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: fileURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
         try Data("not json".utf8).write(to: fileURL)
 
         let model = FixtureGridViewModel(initial: .fixture("fresh"))

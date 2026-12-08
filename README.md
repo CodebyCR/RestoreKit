@@ -1,11 +1,35 @@
 # RestoreKit
 
+[![CI](https://github.com/CodebyCR/RestoreKit/actions/workflows/ci.yml/badge.svg)](https://github.com/CodebyCR/RestoreKit/actions/workflows/ci.yml)
+[![Swift 6.0+](https://img.shields.io/badge/Swift-6.0%2B-F05138?logo=swift&logoColor=white)](https://www.swift.org)
+[![Platforms](https://img.shields.io/badge/platforms-iOS%2017%20%7C%20iPadOS%2017%20%7C%20macOS%2014%20%7C%20visionOS-blue)](#requirements)
+[![SwiftPM compatible](https://img.shields.io/badge/SwiftPM-compatible-brightgreen?logo=swift&logoColor=white)](#installation)
+[![Coverage](https://img.shields.io/badge/coverage-84%25-green)](#development)
+[![SwiftLint](https://img.shields.io/badge/lint-SwiftLint-orange)](.swiftlint.yml)
+[![swift-format](https://img.shields.io/badge/format-swift--format-orange)](.swift-format)
+[![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+
 A small, app-agnostic Swift package for Memento-style undo/redo with
 crash-safe persistence across a SwiftUI scene's background/foreground
 cycle. It grew out of the PDF Page Editor project, but has no PDF or
 PDFKit dependency at all — any `Codable & Sendable` state works. The PDF
 page editor only shows up in this repo's test fixtures, as a realistic
 stand-in state shape.
+
+## Installation
+
+Swift Package Manager, in `Package.swift`:
+
+```swift
+dependencies: [
+    .package(url: "https://github.com/CodebyCR/RestoreKit", from: "1.2.0")
+],
+targets: [
+    .target(name: "MyApp", dependencies: ["RestoreKit"])
+]
+```
+
+In Xcode: File → Add Package Dependencies… → `https://github.com/CodebyCR/RestoreKit`.
 
 ## Pieces
 
@@ -193,6 +217,38 @@ concept doc for the discussion.
 
 ## Requirements
 
-iOS 17+ / macOS 14+, Swift 6 tools. Unit tests use the Swift Testing
-framework (`import Testing`); the performance tests use XCTest's `measure`,
-which Swift Testing does not offer.
+| | Minimum |
+|---|---|
+| iOS / iPadOS | 17.0 |
+| macOS | 14.0 |
+| visionOS | builds by default (not declared in `Package.swift`) |
+| Swift tools | 6.0 (Swift 6 language mode) |
+| Xcode | 16 or later |
+
+No third-party dependencies. Unit tests use the Swift Testing framework
+(`import Testing`); the performance tests use XCTest's `measure`, which
+Swift Testing does not offer.
+
+## Development
+
+```sh
+git config core.hooksPath .githooks     # once per clone: format staged files on commit
+swiftlint lint --strict                 # lint (.swiftlint.yml)
+scripts/swift-format.sh lint            # format check (.swift-format)
+swift test --enable-code-coverage       # unit tests with coverage
+```
+
+Lint and formatting follow the same configuration as PDF Organizer. CI
+(`.github/workflows/ci.yml`) runs lint, the format check, the macOS tests
+with a coverage summary, the performance suite and an iOS build on every
+pull request. Line coverage of `Sources/` is currently 84 %.
+
+Coding agents: see [`AGENTS.md`](AGENTS.md).
+
+## Contributing
+
+See [`CONTRIBUTORS.md`](CONTRIBUTORS.md).
+
+## License
+
+RestoreKit is available under the MIT license. See [`LICENSE`](LICENSE).
