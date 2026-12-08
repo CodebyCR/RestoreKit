@@ -10,18 +10,18 @@ import Foundation
 ///
 /// ```swift
 /// @MainActor
-/// final class PDFGridViewModel: Restorable {
-///     let stateMachine: RestorableStateMachine<PDFPageArrangement>
+/// final class NoteEditor: Restorable {
+///     let stateMachine: RestorableStateMachine<NoteState>
 ///
-///     init(initial: PDFPageArrangement) {
+///     init(initial: NoteState) {
 ///         stateMachine = RestorableStateMachine(initial: initial, stackCapacity: 10)
 ///     }
 ///
-///     func snapshotForPersistence() -> PersistedHistory<PDFPageArrangement> {
+///     func snapshotForPersistence() -> PersistedHistory<NoteState> {
 ///         stateMachine.persistedHistory()
 ///     }
 ///
-///     func restore(from history: PersistedHistory<PDFPageArrangement>) {
+///     func restore(from history: PersistedHistory<NoteState>) {
 ///         stateMachine.restore(from: history)
 ///     }
 /// }

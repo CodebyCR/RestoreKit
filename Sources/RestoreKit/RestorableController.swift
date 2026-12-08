@@ -9,7 +9,7 @@ import Observation
 /// ```swift
 /// struct RootView: View {
 ///     @Environment(\.scenePhase) private var scenePhase
-///     let controller: RestorableController<PDFGridViewModel>
+///     let controller: RestorableController<NoteEditor>
 ///
 ///     var body: some View {
 ///         ContentView()
