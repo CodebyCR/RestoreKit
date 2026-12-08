@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint & Format
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install SwiftLint
+        run: brew install swiftlint
+
+      - name: SwiftLint
+        # --reporter github-actions-logging emits inline PR annotations.
+        run: swiftlint lint --strict --reporter github-actions-logging
+
+      - name: swift-format
+        run: scripts/swift-format.sh lint
+
+  test:
+    name: Build & Test (macOS)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build
+        run: swift build
+
+      - name: Test with coverage
+        run: swift test --enable-code-coverage
+
+      - name: Coverage summary
+        run: |
+          python3 - "$(swift test --show-codecov-path)" <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          files = [f for f in json.load(open(sys.argv[1]))["data"][0]["files"] if "/Sources/" in f["filename"]]
+          covered = sum(f["summary"]["lines"]["covered"] for f in files)
+          total = sum(f["summary"]["lines"]["count"] for f in files)
+          print("### Code coverage (Sources)\n")
+          print("| File | Lines |\n|---|---|")
+          for f in sorted(files, key=lambda f: f["filename"]):
+              s = f["summary"]["lines"]
+              print(f"| `{f['filename'].split('/Sources/')[1]}` | {s['percent']:.1f} % |")
+          print(f"| **Total** | **{100 * covered / total:.1f} %** ({covered}/{total}) |")
+          EOF
+
+      - name: Performance tests (release)
+        run: swift test -c release --filter RestoreKitPerformanceTests
+
+  build-ios:
+    name: Build (iOS)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build for iOS
+        run: xcodebuild build -quiet -scheme RestoreKit -destination 'generic/platform=iOS'

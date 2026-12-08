@@ -1,0 +1,88 @@
+# AGENTS.md — RestoreKit
+
+Guidance for coding agents (Claude Code, Codex, Cursor, …) working in this repository.
+`README.md` explains the package for users; this file holds the rules for changing it.
+
+## What this package is
+
+An app-agnostic Swift package for Memento-style undo/redo with crash-safe persistence across a
+SwiftUI scene's background/foreground cycle. Any `Codable & Sendable` state works. It grew out of
+PDF Organizer, which consumes it as a remote dependency (`from: "1.0.0"`).
+
+| Type | Role |
+|---|---|
+| `UndoRedoStack<State>` | bounded LIFO stack; pushing beyond `capacity` drops the oldest entry |
+| `RestorableStateMachine<State>` | current state + undo/redo stacks; `apply(_:)` snapshots whole states |
+| `PersistedHistory<State>` | current state + both stacks — the unit written to disk |
+| `AtomicJSONFileStore<State>` | actor; `.atomic` JSON writes; `load()` returns `.missing` / `.undecodable` / `.unreadable` |
+| `RestoreStrategy<State>` | turns a `LoadResult` into `.restore` / `.startFresh` / `.startFreshWithoutSaving` |
+| `Restorable` | `@MainActor` protocol a view model implements |
+| `RestorableController<Target>` | scene phase → save / restore |
+| `RestorePhase` | mirrors `ScenePhase` without importing SwiftUI |
+| `RestoreKitLog` | unified-log loggers, subsystem `RestoreKit` |
+
+## Hard rules
+
+1. **App-agnostic.** No app types, no PDFKit, no PDF Organizer code. PDF-shaped types appear only
+   as test fixtures (`Tests/RestoreKitTests/Fixtures/`).
+2. **SwiftUI only behind `#if canImport(SwiftUI)`** — the core builds and tests without it
+   (`RestorePhase` + the `ScenePhase.asRestorePhase` bridge).
+3. **Swift 6 language mode, strict concurrency.** No `@unchecked Sendable`, no
+   `nonisolated(unsafe)` to silence the compiler.
+4. **Nothing fails silently.** Every error is thrown, returned as a value (`LoadResult`,
+   `RestoreDecision`) or kept in `RestorableController.lastError` — and logged via `RestoreKitLog`.
+   No `try?` that swallows an error. Error domain/code are `.public`, descriptions and file names
+   `.private`.
+5. **"Could not read" is not "nothing there".** A `.unreadable` file must never be overwritten by
+   the next save; that is what `.startFreshWithoutSaving` and `isSavingSuspended` exist for.
+6. **The on-disk format is API.** `PersistedHistory` is `Codable` and lives in users' files. A
+   change must keep decoding files written by earlier versions, or they land in `.undecodable` and
+   the saved state is lost. Add a test that decodes the old shape.
+7. **Hot paths stay fast.** `UndoRedoStack`, `RestorableStateMachine` and `PersistedHistory.init`
+   are `@inlinable` with `@usableFromInline internal` storage and take values `consuming` / move
+   with `swap`. Keep it that way; measure with the `restorekit-performance` skill.
+8. **Name tasks and run them `.userInitiated`** (`Task(name:priority:)`, `.task(name:priority:)`).
+
+## Platforms & toolchain
+
+- `swift-tools-version: 6.0`, iOS 17+ / iPadOS 17+ / macOS 14+ (visionOS builds by default).
+- Don't raise the deployment targets without a reason in the PR — apps depend on them.
+
+## Commands
+
+```sh
+swift build
+swift test                                                  # unit tests (Swift Testing)
+swift test --enable-code-coverage
+swift test -c release --filter RestoreKitPerformanceTests   # performance (XCTest, release)
+xcodebuild build -scheme RestoreKit -destination 'generic/platform=iOS'
+
+swiftlint lint --strict                 # rules in .swiftlint.yml
+scripts/swift-format.sh lint            # check formatting (.swift-format)
+scripts/swift-format.sh format          # apply formatting
+git config core.hooksPath .githooks     # once per clone: format staged files on commit
+```
+
+CI (`.github/workflows/ci.yml`) runs lint, format check, macOS tests with a coverage summary, the
+performance suite and an iOS build on every pull request to `main`.
+
+## Style
+
+- SwiftLint and swift-format share the PDF Organizer configuration. swift-format owns brace
+  placement and import order; SwiftLint's `opening_brace` is disabled for that reason.
+- Line length 120 (error at 160); long `os_log` interpolations are exempt because an
+  `OSLogMessage` cannot be split.
+- Unit tests use Swift Testing (`import Testing`, `@Test`, `#expect`); performance tests use
+  XCTest's `measure`, public API only (no `@testable`).
+- Doc comments with `///` on public API.
+
+## Releasing
+
+Semantic versioning via git tags (`1.2.0`, …). A breaking change to public API or to the on-disk
+format is a new major version. After tagging, bump `Package.resolved` in consuming apps
+(PDF Organizer).
+
+## Skills
+
+`.claude/skills/` — `adopting-restorekit` (wiring the package into an app) and
+`restorekit-performance` (measuring, ownership rules for hot paths).
