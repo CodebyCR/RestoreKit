@@ -1,4 +1,4 @@
-# SwiftLint configuration for RestoreKit, aligned with PDF Organizer.
+# SwiftLint configuration for RestoreKit.
 # Reference: https://realm.github.io/SwiftLint/rule-directory.html
 
 excluded:

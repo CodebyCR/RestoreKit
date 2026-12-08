@@ -10,14 +10,16 @@ import Foundation
 /// `State` instead of calling a generic implementation across the module
 /// boundary (see README, "Performance").
 public struct UndoRedoStack<State: Sendable>: Sendable {
-    public let capacity: Int
+    /// The most entries the stack holds; change it with `setCapacity(_:)`.
+    @inlinable public var capacity: Int { storedCapacity }
+    @usableFromInline internal var storedCapacity: Int
     @usableFromInline internal var storage: [State]
 
     /// Creates an empty stack.
     @inlinable
     public init(capacity: Int = 10) {
         precondition(capacity > 0, "capacity must be greater than zero")
-        self.capacity = capacity
+        self.storedCapacity = capacity
         self.storage = []
     }
 
@@ -31,7 +33,7 @@ public struct UndoRedoStack<State: Sendable>: Sendable {
     @inlinable
     public init(capacity: Int = 10, elements: consuming [State]) {
         precondition(capacity > 0, "capacity must be greater than zero")
-        self.capacity = capacity
+        self.storedCapacity = capacity
         if elements.count > capacity {
             elements.removeFirst(elements.count - capacity)
         }
@@ -66,6 +68,19 @@ public struct UndoRedoStack<State: Sendable>: Sendable {
     @discardableResult
     public mutating func pop() -> State? {
         storage.popLast()
+    }
+
+    /// Changes the capacity. Shrinking below `count` drops the oldest
+    /// entries, the same ones a `push` onto a full stack would drop.
+    ///
+    /// - Precondition: `capacity > 0`.
+    @inlinable
+    public mutating func setCapacity(_ capacity: Int) {
+        precondition(capacity > 0, "capacity must be greater than zero")
+        self.storedCapacity = capacity
+        if storage.count > capacity {
+            storage.removeFirst(storage.count - capacity)
+        }
     }
 
     @inlinable

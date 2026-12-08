@@ -1,8 +1,10 @@
-# Contributors
+# Contributing
+
+## Contributors
 
 - **Christoph Rohde** ([@CodebyCR](https://github.com/CodebyCR)) — author and maintainer
 
-## Contributing
+## How to contribute
 
 Issues and pull requests are welcome. Before opening a pull request:
 

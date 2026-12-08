@@ -11,7 +11,7 @@ edge case (first launch, broken file, file that can't be read right now) in one 
 ## 1. Add the package
 
 ```swift
-.package(url: "https://github.com/CodebyCR/RestoreKit", from: "1.2.0")
+.package(url: "https://github.com/CodebyCR/RestoreKit", from: "1.3.0")
 ```
 
 In an Xcode project: File → Add Package Dependencies… → same URL. Everything is `public`; import
@@ -27,10 +27,28 @@ In an Xcode project: File → Add Package Dependencies… → same URL. Everythi
 
 ## 3. Write the `Restorable`
 
+When the state machine is all there is to persist, conform to `StateMachineRestorable` and declare
+the property — both methods come as defaults and `State` is inferred:
+
+```swift
+@MainActor
+final class EditorModel: StateMachineRestorable {
+    let stateMachine = RestorableStateMachine(
+        initial: Arrangement.empty,
+        capacity: HistoryCapacity(initial: 20, maximum: 200)
+    )
+}
+```
+
+Otherwise conform to `Restorable` directly:
+
 ```swift
 @MainActor
 final class EditorModel: Restorable {
-    let stateMachine = RestorableStateMachine(initial: Arrangement.empty, stackCapacity: 20)
+    let stateMachine = RestorableStateMachine(
+        initial: Arrangement.empty,
+        capacity: HistoryCapacity(initial: 20, maximum: 200)
+    )
 
     func snapshotForPersistence() -> PersistedHistory<Arrangement> {
         stateMachine.persistedHistory()
@@ -41,6 +59,11 @@ final class EditorModel: Restorable {
     }
 }
 ```
+
+`HistoryCapacity(initial:maximum:)` sets where the stacks start and how far they may grow;
+`stateMachine.setStackCapacity(_:)` resizes them at runtime (clamped, oldest entries dropped first),
+e.g. from a memory budget divided by the measured snapshot size. `stackCapacity: n` is the fixed
+shorthand. Details: https://github.com/CodebyCR/RestoreKit/wiki/History-Capacity
 
 Hand values to `apply(_:)`, `restore(from:)` and `UndoRedoStack.push(_:)` as their **last use**
 (a fresh value, a local you don't touch afterwards): those parameters are `consuming`, so the value

@@ -6,25 +6,27 @@ Guidance for coding agents (Claude Code, Codex, Cursor, …) working in this rep
 ## What this package is
 
 An app-agnostic Swift package for Memento-style undo/redo with crash-safe persistence across a
-SwiftUI scene's background/foreground cycle. Any `Codable & Sendable` state works. It grew out of
-PDF Organizer, which consumes it as a remote dependency (`from: "1.0.0"`).
+SwiftUI scene's background/foreground cycle. Any `Codable & Sendable` state works. User docs live
+in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to it.
 
 | Type | Role |
 |---|---|
 | `UndoRedoStack<State>` | bounded LIFO stack; pushing beyond `capacity` drops the oldest entry |
+| `HistoryCapacity` | start value and upper bound for the stacks; `setStackCapacity(_:)` resizes at runtime |
 | `RestorableStateMachine<State>` | current state + undo/redo stacks; `apply(_:)` snapshots whole states |
 | `PersistedHistory<State>` | current state + both stacks — the unit written to disk |
 | `AtomicJSONFileStore<State>` | actor; `.atomic` JSON writes; `load()` returns `.missing` / `.undecodable` / `.unreadable` |
 | `RestoreStrategy<State>` | turns a `LoadResult` into `.restore` / `.startFresh` / `.startFreshWithoutSaving` |
 | `Restorable` | `@MainActor` protocol a view model implements |
+| `StateMachineRestorable` | `Restorable` with defaults from a `stateMachine` property (restates `associatedtype State` so it is inferred) |
 | `RestorableController<Target>` | scene phase → save / restore |
 | `RestorePhase` | mirrors `ScenePhase` without importing SwiftUI |
 | `RestoreKitLog` | unified-log loggers, subsystem `RestoreKit` |
 
 ## Hard rules
 
-1. **App-agnostic.** No app types, no PDFKit, no PDF Organizer code. PDF-shaped types appear only
-   as test fixtures (`Tests/RestoreKitTests/Fixtures/`).
+1. **App-agnostic.** No app types and no domain frameworks (PDFKit, …). Domain-shaped types appear
+   only as test fixtures (`Tests/RestoreKitTests/Fixtures/`).
 2. **SwiftUI only behind `#if canImport(SwiftUI)`** — the core builds and tests without it
    (`RestorePhase` + the `ScenePhase.asRestorePhase` bridge).
 3. **Swift 6 language mode, strict concurrency.** No `@unchecked Sendable`, no
@@ -68,7 +70,7 @@ performance suite and an iOS build on every pull request to `main`.
 
 ## Style
 
-- SwiftLint and swift-format share the PDF Organizer configuration. swift-format owns brace
+- swift-format owns brace
   placement and import order; SwiftLint's `opening_brace` is disabled for that reason.
 - Line length 120 (error at 160); long `os_log` interpolations are exempt because an
   `OSLogMessage` cannot be split.
@@ -79,8 +81,13 @@ performance suite and an iOS build on every pull request to `main`.
 ## Releasing
 
 Semantic versioning via git tags (`1.2.0`, …). A breaking change to public API or to the on-disk
-format is a new major version. After tagging, bump `Package.resolved` in consuming apps
-(PDF Organizer).
+format is a new major version. The Swift Package Index picks up new tags on its own.
+
+## Documentation
+
+The README stays short and links to the wiki (`https://github.com/CodebyCR/RestoreKit/wiki`), which
+holds the details. When public API or behaviour changes, update the matching wiki page in the same
+change (the wiki is its own git repository: `RestoreKit.wiki.git`).
 
 ## Skills
 
