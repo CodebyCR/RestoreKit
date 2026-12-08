@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Drives undo/redo for a single piece of state using the Memento pattern:
 /// every mutation is captured as a whole new `State` value rather than as an

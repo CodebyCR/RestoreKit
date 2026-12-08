@@ -39,8 +39,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Build
-        run: swift build
+      - name: Build (warnings as errors)
+        run: swift build -Xswiftc -warnings-as-errors
 
       - name: Test with coverage
         run: swift test --enable-code-coverage

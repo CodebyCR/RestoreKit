@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Reads and writes a single `Codable` value to a JSON file, always writing
 /// atomically: the new content goes to a temporary file first, which is
