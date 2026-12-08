@@ -27,6 +27,21 @@ In an Xcode project: File → Add Package Dependencies… → same URL. Everythi
 
 ## 3. Write the `Restorable`
 
+When the state machine is all there is to persist, conform to `StateMachineRestorable` and declare
+the property — both methods come as defaults and `State` is inferred:
+
+```swift
+@MainActor
+final class EditorModel: StateMachineRestorable {
+    let stateMachine = RestorableStateMachine(
+        initial: Arrangement.empty,
+        capacity: HistoryCapacity(initial: 20, maximum: 200)
+    )
+}
+```
+
+Otherwise conform to `Restorable` directly:
+
 ```swift
 @MainActor
 final class EditorModel: Restorable {

@@ -5,8 +5,9 @@ import Foundation
 ///
 /// You decide what counts as "the state to persist" — usually
 /// `stateMachine.persistedHistory()` — and what happens when a previously
-/// saved state comes back, usually `stateMachine.restore(from:)`. A typical
-/// adopter is a thin forward:
+/// saved state comes back, usually `stateMachine.restore(from:)`. When that
+/// forward is all you need, conform to `StateMachineRestorable` instead and
+/// both methods are provided. Written out, a typical adopter looks like this:
 ///
 /// ```swift
 /// @MainActor

@@ -18,6 +18,7 @@ in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to 
 | `AtomicJSONFileStore<State>` | actor; `.atomic` JSON writes; `load()` returns `.missing` / `.undecodable` / `.unreadable` |
 | `RestoreStrategy<State>` | turns a `LoadResult` into `.restore` / `.startFresh` / `.startFreshWithoutSaving` |
 | `Restorable` | `@MainActor` protocol a view model implements |
+| `StateMachineRestorable` | `Restorable` with defaults from a `stateMachine` property (restates `associatedtype State` so it is inferred) |
 | `RestorableController<Target>` | scene phase → save / restore |
 | `RestorePhase` | mirrors `ScenePhase` without importing SwiftUI |
 | `RestoreKitLog` | unified-log loggers, subsystem `RestoreKit` |

@@ -46,23 +46,16 @@ No third-party dependencies.
 import RestoreKit
 
 @MainActor
-final class NoteEditor: Restorable {
+final class NoteEditor: StateMachineRestorable {
     let stateMachine = RestorableStateMachine(
         initial: NoteState(title: "", paragraphs: []),
         capacity: HistoryCapacity(initial: 20, maximum: 200)
     )
-
-    func snapshotForPersistence() -> PersistedHistory<NoteState> {
-        stateMachine.persistedHistory()
-    }
-
-    func restore(from history: PersistedHistory<NoteState>) {
-        stateMachine.restore(from: history)
-    }
 }
 ```
 
-Wire it to the scene phase with a `RestorableController` — the full walkthrough is in
+`StateMachineRestorable` implements persistence from the `stateMachine` property — no methods to
+write. Wire it to the scene phase with a `RestorableController`; the full walkthrough is in
 [Getting Started](https://github.com/CodebyCR/RestoreKit/wiki/Getting-Started).
 
 ## Documentation
