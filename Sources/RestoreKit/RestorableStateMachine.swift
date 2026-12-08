@@ -24,15 +24,43 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     @usableFromInline internal var undoStack: UndoRedoStack<State>
     @usableFromInline internal var redoStack: UndoRedoStack<State>
 
-    public init(initial: State, stackCapacity: Int = 10) {
+    /// The start value and upper bound for `stackCapacity`.
+    public let historyCapacity: HistoryCapacity
+
+    /// Creates a state machine whose stacks start at `capacity.initial`
+    /// entries and can be resized up to `capacity.maximum` with
+    /// `setStackCapacity(_:)`.
+    public init(initial: State, capacity: HistoryCapacity) {
         self._current = initial
-        self.undoStack = UndoRedoStack(capacity: stackCapacity)
-        self.redoStack = UndoRedoStack(capacity: stackCapacity)
+        self.historyCapacity = capacity
+        self.undoStack = UndoRedoStack(capacity: capacity.initial)
+        self.redoStack = UndoRedoStack(capacity: capacity.initial)
+    }
+
+    /// Creates a state machine with a fixed capacity of `stackCapacity`
+    /// entries per stack; same as `capacity: .fixed(stackCapacity)`.
+    public convenience init(initial: State, stackCapacity: Int = 10) {
+        self.init(initial: initial, capacity: .fixed(stackCapacity))
     }
 
     @inlinable public var canUndo: Bool { !undoStack.isEmpty }
     @inlinable public var canRedo: Bool { !redoStack.isEmpty }
     @inlinable public var stackCapacity: Int { undoStack.capacity }
+
+    /// Resizes both stacks to `capacity`, limited to
+    /// `1...historyCapacity.maximum`, and returns the capacity applied.
+    ///
+    /// Shrinking drops the oldest entries of each stack first — the undo
+    /// steps furthest back and the redo steps furthest ahead. An app uses it
+    /// to size the history from what its `State` actually costs, e.g. a
+    /// memory budget divided by the measured snapshot size.
+    @discardableResult
+    public func setStackCapacity(_ capacity: Int) -> Int {
+        let applied = historyCapacity.clamped(capacity)
+        undoStack.setCapacity(applied)
+        redoStack.setCapacity(applied)
+        return applied
+    }
 
     /// Applies a new state resulting from a user action.
     ///
