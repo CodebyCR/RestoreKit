@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Everything that gets written to disk for one `RestorableStateMachine`:
 /// the current state plus its undo/redo stacks, so undo/redo survives an

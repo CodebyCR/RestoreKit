@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// Watches scene-phase changes and persists/restores a `Restorable`'s state

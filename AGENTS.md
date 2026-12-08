@@ -47,7 +47,14 @@ in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to 
 
 ## Platforms & toolchain
 
-- `swift-tools-version: 6.0`, iOS 17+ / iPadOS 17+ / macOS 14+ (visionOS builds by default).
+- `swift-tools-version: 6.0`, Swift 6 language mode (complete strict-concurrency checking),
+  iOS 17+ / iPadOS 17+ / macOS 14+ / visionOS 1+.
+- Every target enables `ExistentialAny` and `InternalImportsByDefault`: write `any` for existentials,
+  and `public import` only where a public signature needs the module's types (Foundation for
+  `Date`/`URL`, SwiftUI for the `ScenePhase` bridge).
+- No default `MainActor` isolation: the store, stacks and value types must stay usable off the main
+  actor. No `unsafeFlags` — they make the package unusable as a dependency.
+- The package version is the git tag, not a field in `Package.swift`.
 - Don't raise the deployment targets without a reason in the PR — apps depend on them.
 
 ## Commands

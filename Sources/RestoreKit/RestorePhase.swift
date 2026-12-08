@@ -8,7 +8,7 @@ public enum RestorePhase: Sendable, Equatable {
 }
 
 #if canImport(SwiftUI)
-import SwiftUI
+public import SwiftUI
 
 extension ScenePhase {
     /// Maps SwiftUI's `ScenePhase` onto `RestorePhase`.
