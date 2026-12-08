@@ -1,13 +1,18 @@
 # RestoreKit
 
-[![CI](https://github.com/CodebyCR/RestoreKit/actions/workflows/ci.yml/badge.svg)](https://github.com/CodebyCR/RestoreKit/actions/workflows/ci.yml)
-[![Swift 6.0+](https://img.shields.io/badge/Swift-6.0%2B-F05138?logo=swift&logoColor=white)](https://www.swift.org)
-[![Platforms](https://img.shields.io/badge/platforms-iOS%2017%20%7C%20iPadOS%2017%20%7C%20macOS%2014%20%7C%20visionOS-blue)](#requirements)
-[![SwiftPM compatible](https://img.shields.io/badge/SwiftPM-compatible-brightgreen?logo=swift&logoColor=white)](#installation)
-[![Coverage](https://img.shields.io/badge/coverage-84%25-green)](#development)
-[![SwiftLint](https://img.shields.io/badge/lint-SwiftLint-orange)](.swiftlint.yml)
-[![swift-format](https://img.shields.io/badge/format-swift--format-orange)](.swift-format)
-[![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+
+ [![Platforms](https://img.shields.io/badge/platforms-iOS%2017%20%7C%20iPadOS%2017%20%7C%20macOS%2014%20%7C%20visionOS-blue)](#requirements)
+ <br>
+ [![SwiftPM compatible](https://img.shields.io/badge/SwiftPM-compatible-brightgreen?logo=swift&logoColor=white)](#installation)
+ [![Swift 6.0+](https://img.shields.io/badge/Swift-6.0%2B-F05138?logo=swift&logoColor=white)](https://www.swift.org)
+ [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+ <br>
+ [![CI](https://github.com/CodebyCR/RestoreKit/actions/workflows/ci.yml/badge.svg)](https://github.com/CodebyCR/RestoreKit/actions/workflows/ci.yml)
+ [![Coverage](https://img.shields.io/badge/coverage-84%25-green)](#development)
+ [![SwiftLint](https://img.shields.io/badge/lint-SwiftLint-orange)](.swiftlint.yml)
+ [![swift-format](https://img.shields.io/badge/format-swift--format-orange)](.swift-format)
+
+
 
 A small, app-agnostic Swift package for Memento-style undo/redo with
 crash-safe persistence across a SwiftUI scene's background/foreground
