@@ -101,7 +101,9 @@ public final class RestorableController<Target: Restorable> {
     /// `lastError`.
     public func save() async {
         guard !isSavingSuspended else {
-            RestoreKitLog.controller.notice("Save skipped: saving is suspended because the saved file could not be read")
+            RestoreKitLog.controller.notice(
+                "Save skipped: saving is suspended because the saved file could not be read"
+            )
             return
         }
         guard hasRestored || !waitsForRestoreBeforeSaving else {

@@ -19,6 +19,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
 
     // Internal rather than private so the @inlinable API below can use them;
     // not part of the public API.
+    // swiftlint:disable:next identifier_name - backing storage for the public `current`
     @usableFromInline internal var _current: State
     @usableFromInline internal var undoStack: UndoRedoStack<State>
     @usableFromInline internal var redoStack: UndoRedoStack<State>
