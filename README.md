@@ -1,9 +1,9 @@
 # RestoreKit
 
-[![Platforms](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FCodebyCR%2FRestoreKit%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/CodebyCR/RestoreKit)
+[![Platforms](https://img.shields.io/badge/platforms-iOS%2017%2B%20%7C%20iPadOS%2017%2B%20%7C%20macOS%2014%2B%20%7C%20visionOS%201%2B-blue?logo=apple)](https://swiftpackageindex.com/CodebyCR/RestoreKit)
 <br>
 [![SwiftPM compatible](https://img.shields.io/badge/SwiftPM-compatible-brightgreen?logo=swift&logoColor=white)](#installation)
-[![Swift versions](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FCodebyCR%2FRestoreKit%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/CodebyCR/RestoreKit)
+[![Swift 6.0+](https://img.shields.io/badge/Swift-6.0%2B-F05138?logo=swift&logoColor=white)](https://swiftpackageindex.com/CodebyCR/RestoreKit)
 [![Release](https://img.shields.io/github/v/tag/CodebyCR/RestoreKit?label=release&sort=semver)](https://github.com/CodebyCR/RestoreKit/tags)
 [![License](https://img.shields.io/github/license/CodebyCR/RestoreKit)](LICENSE)
 <br>
@@ -23,23 +23,6 @@ SwiftUI scene's background/foreground cycle. Any `Codable & Sendable` state work
 - **Scene-phase driven**: saves on `.background`/`.inactive`, restores on `.active`.
 - **Fast**: hot paths are `@inlinable` and move values instead of copying them.
 
-## Installation
-
-```swift
-.package(url: "https://github.com/CodebyCR/RestoreKit", from: "1.3.0")
-```
-
-In Xcode: **File → Add Package Dependencies…** → `https://github.com/CodebyCR/RestoreKit`.
-
-| Platform | Minimum |
-|---|---|
-| iOS / iPadOS | 17.0 |
-| macOS | 14.0 |
-| visionOS | builds by default |
-| Swift tools | 6.0 |
-
-No third-party dependencies.
-
 ## Quick start
 
 ```swift
@@ -57,6 +40,16 @@ final class NoteEditor: StateMachineRestorable {
 `StateMachineRestorable` implements persistence from the `stateMachine` property — no methods to
 write. Wire it to the scene phase with a `RestorableController`; the full walkthrough is in
 [Getting Started](https://github.com/CodebyCR/RestoreKit/wiki/Getting-Started).
+
+## Installation
+
+```swift
+.package(url: "https://github.com/CodebyCR/RestoreKit", from: "1.4.0")
+```
+
+In Xcode: **File → Add Package Dependencies…** → `https://github.com/CodebyCR/RestoreKit`.
+
+No third-party dependencies.
 
 ## Documentation
 
