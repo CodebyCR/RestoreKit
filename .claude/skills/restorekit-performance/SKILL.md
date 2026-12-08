@@ -39,6 +39,18 @@ Reference (Apple Silicon, Swift 6.4, release), after the 1.2.0 ownership and `@i
 | `testStackInitFromElementsWithinCapacity` | ≈0.3 ms | ≈9 M |
 | `testStoreSaveAndLoad` | ≈70 ms | ≈1.77 G |
 
+`StateMachineRestorablePerformanceTests` (1.4.0) runs the `testPersistedHistoryRoundTrip` workload
+through `Restorable`:
+
+| Test | Instructions |
+|---|---|
+| `testDefaultRoundTrip` / `…ThroughGeneric` (`StateMachineRestorable`) | ≈17.7 M |
+| `testHandWrittenConsumingRoundTrip` | ≈17.7 M |
+| `testHandWrittenRoundTrip` / `…ThroughGeneric` (borrowed parameter) | ≈25 M |
+
+The first two must stay at `testPersistedHistoryRoundTrip`'s level: if the default drifts to ≈25 M,
+the `consuming` move through `Restorable.restore(from:)` was lost.
+
 ## Adding a performance test
 
 - Put it in `Tests/RestoreKitPerformanceTests/`, use only public API.

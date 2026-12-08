@@ -11,7 +11,7 @@ edge case (first launch, broken file, file that can't be read right now) in one 
 ## 1. Add the package
 
 ```swift
-.package(url: "https://github.com/CodebyCR/RestoreKit", from: "1.3.0")
+.package(url: "https://github.com/CodebyCR/RestoreKit", from: "1.4.0")
 ```
 
 In an Xcode project: File → Add Package Dependencies… → same URL. Everything is `public`; import
@@ -54,7 +54,7 @@ final class EditorModel: Restorable {
         stateMachine.persistedHistory()
     }
 
-    func restore(from history: PersistedHistory<Arrangement>) {
+    func restore(from history: consuming PersistedHistory<Arrangement>) {
         stateMachine.restore(from: history)   // last use: moved, not copied
     }
 }

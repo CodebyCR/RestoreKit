@@ -22,7 +22,7 @@ import Foundation
 ///         stateMachine.persistedHistory()
 ///     }
 ///
-///     func restore(from history: PersistedHistory<NoteState>) {
+///     func restore(from history: consuming PersistedHistory<NoteState>) {
 ///         stateMachine.restore(from: history)
 ///     }
 /// }
@@ -37,5 +37,10 @@ public protocol Restorable: AnyObject {
 
     /// Called after a previously persisted state was loaded from disk, e.g.
     /// when the scene becomes `.active` again.
-    func restore(from history: PersistedHistory<State>)
+    ///
+    /// `history` is `consuming`: write `consuming` in your implementation too
+    /// and pass it on to `RestorableStateMachine.restore(from:)` as its last
+    /// use, and it is moved instead of copied. An implementation without
+    /// `consuming` still conforms; it just copies the history once.
+    func restore(from history: consuming PersistedHistory<State>)
 }
