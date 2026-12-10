@@ -11,9 +11,10 @@ in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to 
 
 | Type | Role |
 |---|---|
-| `UndoRedoStack<State>` | bounded LIFO stack; pushing beyond `capacity` drops the oldest entry |
-| `HistoryCapacity` | start value and upper bound for the stacks; `setStackCapacity(_:)` resizes at runtime |
-| `RestorableStateMachine<State>` | current state + undo/redo stacks; `apply(_:)` snapshots whole states |
+| `HistoryRing<Element>` | internal ring buffer with a cursor: undo steps, current state, redo steps; O(1) apply/undo/redo |
+| `UndoRedoStack<State>` | **deprecated**, unused since `HistoryRing`; removed in 2.0 |
+| `HistoryCapacity` | start value and upper bound for the history; `setCapacity(_:)` resizes at runtime |
+| `RestorableStateMachine<State>` | current state + undo/redo history in a `HistoryRing`; `apply(_:)` snapshots whole states |
 | `PersistedHistory<State>` | current state + both stacks — the unit written to disk |
 | `AtomicJSONFileStore<State>` | actor; `.atomic` JSON writes; `load()` returns `.missing` / `.undecodable` / `.unreadable` |
 | `RestoreStrategy<State>` | turns a `LoadResult` into `.restore` / `.startFresh` / `.startFreshWithoutSaving` |
@@ -40,7 +41,7 @@ in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to 
 6. **The on-disk format is API.** `PersistedHistory` is `Codable` and lives in users' files. A
    change must keep decoding files written by earlier versions, or they land in `.undecodable` and
    the saved state is lost. Add a test that decodes the old shape.
-7. **Hot paths stay fast.** `UndoRedoStack`, `RestorableStateMachine` and `PersistedHistory.init`
+7. **Hot paths stay fast.** `HistoryRing`, `RestorableStateMachine` and `PersistedHistory.init`
    are `@inlinable` with `@usableFromInline internal` storage and take values `consuming` / move
    with `swap`. Keep it that way; measure with the `restorekit-performance` skill.
 8. **Name tasks and run them `.userInitiated`** (`Task(name:priority:)`, `.task(name:priority:)`).

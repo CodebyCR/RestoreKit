@@ -1,6 +1,6 @@
 ---
 name: restorekit-performance
-description: Measure and improve RestoreKit's performance — run the XCTest performance suite in release, compare against a baseline, and apply the package's ownership rules (consuming/borrowing, swap-moves) when changing hot paths. Use when touching UndoRedoStack, RestorableStateMachine, PersistedHistory or AtomicJSONFileStore, when adding a performance test, or when asked whether a change made RestoreKit faster or slower.
+description: Measure and improve RestoreKit's performance — run the XCTest performance suite in release, compare against a baseline, and apply the package's ownership rules (consuming/borrowing, swap-moves) when changing hot paths. Use when touching HistoryRing, RestorableStateMachine, PersistedHistory or AtomicJSONFileStore, when adding a performance test, or when asked whether a change made RestoreKit faster or slower.
 ---
 
 # RestoreKit performance
@@ -70,10 +70,10 @@ body is visible to the client: then every copy, move and destroy of a `State` is
 value-witness call through type metadata. Cross-module optimization does not cover this (checked:
 only `init` and the `elements` getter were specialized before). So:
 
-- Hot paths are `@inlinable` (`UndoRedoStack`, `RestorableStateMachine` except `init`,
-  `PersistedHistory.init`). What they touch is `@usableFromInline internal` — `storage`,
-  `_current`, `undoStack`, `redoStack`; the public `current` is a get-only `@inlinable` view of
-  `_current`.
+- Hot paths are `@inlinable` (`HistoryRing`, `RestorableStateMachine` except `init`,
+  `PersistedHistory.init`). What they touch is `@usableFromInline internal` — `timeline` and the
+  ring's `storage`, `head`, `count`, `cursor`; the public `current` is a get-only `@inlinable`
+  view of `timeline.current`.
 - Inlinable code may only use `public` / `@usableFromInline` declarations; keep those internals out
   of the public API and out of the README.
 - Don't make the store or controller inlinable: JSON/file I/O and a few calls per session
@@ -89,19 +89,19 @@ only `init` and the `elements` getter were specialized before). So:
 Copies that remain after specialization still cost retains for every reference-counted field. So:
 
 - **Parameters that are stored go `consuming`** (`push(_:)`, `apply(_:)`, `restore(from:)`,
-  `setCurrentWithoutHistory(_:)`, `UndoRedoStack.init(capacity:elements:)`). The caller's last use
+  `setCurrentWithoutHistory(_:)`, `HistoryRing.init(current:undo:redo:capacity:)`). The caller's last use
   moves in for free; a caller that keeps using its value pays exactly the one copy it needs.
   Initializer parameters are already consuming by default.
 - **Parameters that are only read stay borrowed** (the default for functions; write `borrowing`
   only where it documents intent).
-- **Move out of stored properties with `swap`**, never "copy, then overwrite":
-  `swap(&current, &newState); undoStack.push(newState)` moves the old state onto the stack with
-  zero copies. `consume` doesn't work on stored properties; `swap` does.
+- **Move out of stored properties with `swap`**, never "copy, then overwrite": `consume` doesn't
+  work on stored properties; `swap` does.
 - **Move arrays out of a consumed struct** with a take-helper (`swap` with an empty array), so the
   buffer stays uniquely referenced and can be trimmed in place (see
   `RestorableStateMachine.take(_:)`).
-- A full `UndoRedoStack` drops the oldest entry **before** appending, so the buffer never grows past
-  `capacity` and never reallocates.
+- A full `HistoryRing` overwrites its oldest slot and moves `head`: `apply` is O(1) at any
+  capacity, nothing is shifted, and storage never grows past `slotCount` (`capacity + 1`). Storage
+  is not reserved up front; it grows with use.
 - Changing a parameter to `consuming` is source-compatible for callers; it is still an API detail
   — mention it in the release notes.
 

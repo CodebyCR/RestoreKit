@@ -17,7 +17,7 @@ private final class HandWrittenEditor: BenchmarkEditor {
     let stateMachine: RestorableStateMachine<BenchmarkState>
 
     init(initial: BenchmarkState) {
-        stateMachine = RestorableStateMachine(initial: initial, stackCapacity: 100)
+        stateMachine = RestorableStateMachine(initial: initial, capacity: 100)
     }
 
     func snapshotForPersistence() -> PersistedHistory<BenchmarkState> {
@@ -36,7 +36,7 @@ private final class HandWrittenConsumingEditor: BenchmarkEditor {
     let stateMachine: RestorableStateMachine<BenchmarkState>
 
     init(initial: BenchmarkState) {
-        stateMachine = RestorableStateMachine(initial: initial, stackCapacity: 100)
+        stateMachine = RestorableStateMachine(initial: initial, capacity: 100)
     }
 
     func snapshotForPersistence() -> PersistedHistory<BenchmarkState> {
@@ -54,7 +54,7 @@ private final class DefaultEditor: StateMachineRestorable, BenchmarkEditor {
     let stateMachine: RestorableStateMachine<BenchmarkState>
 
     init(initial: BenchmarkState) {
-        stateMachine = RestorableStateMachine(initial: initial, stackCapacity: 100)
+        stateMachine = RestorableStateMachine(initial: initial, capacity: 100)
     }
 }
 

@@ -15,7 +15,7 @@ import Foundation
 ///     let stateMachine: RestorableStateMachine<NoteState>
 ///
 ///     init(initial: NoteState) {
-///         stateMachine = RestorableStateMachine(initial: initial, stackCapacity: 10)
+///         stateMachine = RestorableStateMachine(initial: initial, capacity: 10)
 ///     }
 ///
 ///     func snapshotForPersistence() -> PersistedHistory<NoteState> {

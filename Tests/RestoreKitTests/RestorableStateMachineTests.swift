@@ -45,9 +45,9 @@ struct RestorableStateMachineTests {
         #expect(machine.current == .fixture("c"))
     }
 
-    @Test("undo/redo stacks are capped at stackCapacity")
+    @Test("the undo history is capped at capacity")
     func stacksAreCapped() {
-        let machine = RestorableStateMachine(initial: PDFPageArrangement.empty, stackCapacity: 3)
+        let machine = RestorableStateMachine(initial: PDFPageArrangement.empty, capacity: 3)
         for i in 0..<10 {
             machine.apply(.fixture("v\(i)"))
         }
@@ -57,14 +57,14 @@ struct RestorableStateMachineTests {
 
     @Test("persistedHistory and restore(from:) round-trip current state and both stacks")
     func historyRoundTrips() {
-        let original = RestorableStateMachine(initial: PDFPageArrangement.fixture("a"), stackCapacity: 10)
+        let original = RestorableStateMachine(initial: PDFPageArrangement.fixture("a"), capacity: 10)
         original.apply(.fixture("b"))
         original.apply(.fixture("c"))
         _ = original.undo() // current = b, redo stack now has c
 
         let history = original.persistedHistory()
 
-        let restored = RestorableStateMachine(initial: PDFPageArrangement.empty, stackCapacity: 10)
+        let restored = RestorableStateMachine(initial: PDFPageArrangement.empty, capacity: 10)
         restored.restore(from: history)
 
         #expect(restored.current == .fixture("b"))
@@ -75,13 +75,13 @@ struct RestorableStateMachineTests {
 
     @Test("restore(from:) consumes its argument without touching the caller's copy")
     func restoreLeavesCallersHistoryIntact() {
-        let original = RestorableStateMachine(initial: PDFPageArrangement.fixture("a"), stackCapacity: 10)
+        let original = RestorableStateMachine(initial: PDFPageArrangement.fixture("a"), capacity: 10)
         original.apply(.fixture("b"))
         original.apply(.fixture("c"))
         _ = original.undo()
         let history = original.persistedHistory()
 
-        let restored = RestorableStateMachine(initial: PDFPageArrangement.empty, stackCapacity: 10)
+        let restored = RestorableStateMachine(initial: PDFPageArrangement.empty, capacity: 10)
         restored.restore(from: history)
         restored.apply(.fixture("d"))
 
@@ -93,25 +93,25 @@ struct RestorableStateMachineTests {
         #expect(original.current == .fixture("b"))
     }
 
-    @Test("restore(from:) trims oversized stacks to its capacity, keeping the newest")
+    @Test("restore(from:) trims an oversized history: furthest redo steps first, then oldest undo steps")
     func restoreTrimsOversizedHistory() {
         let history = PersistedHistory(
             current: PDFPageArrangement.fixture("now"),
             undoStack: (0..<8).map { PDFPageArrangement.fixture("u\($0)") },
             redoStack: (0..<5).map { PDFPageArrangement.fixture("r\($0)") }
         )
-        let machine = RestorableStateMachine(initial: PDFPageArrangement.empty, stackCapacity: 3)
+        let machine = RestorableStateMachine(initial: PDFPageArrangement.empty, capacity: 3)
         machine.restore(from: history)
 
         let persisted = machine.persistedHistory()
         #expect(persisted.undoStack == (5..<8).map { PDFPageArrangement.fixture("u\($0)") })
-        #expect(persisted.redoStack == (2..<5).map { PDFPageArrangement.fixture("r\($0)") })
+        #expect(persisted.redoStack.isEmpty)
         #expect(history.undoStack.count == 8)
     }
 
     @Test("a long apply/undo/redo walk keeps every state, in order")
     func longWalkKeepsOrder() {
-        let machine = RestorableStateMachine(initial: PDFPageArrangement.fixture("0"), stackCapacity: 5)
+        let machine = RestorableStateMachine(initial: PDFPageArrangement.fixture("0"), capacity: 5)
         for i in 1...20 {
             machine.apply(.fixture("\(i)"))
         }
