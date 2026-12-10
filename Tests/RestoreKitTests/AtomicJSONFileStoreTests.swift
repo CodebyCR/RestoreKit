@@ -113,4 +113,52 @@ struct AtomicJSONFileStoreTests {
             Issue.record("expected .unreadable for a directory at the state file's path")
         }
     }
+
+    @Test("an undecodable file is set aside in one slot before a save can overwrite it")
+    func undecodableFileIsSetAside() async throws {
+        let fileURL = temporaryFileURL()
+        try FileManager.default.createDirectory(
+            at: fileURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        let store = AtomicJSONFileStore<PDFPageArrangement>(fileURL: fileURL)
+
+        try Data("broken 1".utf8).write(to: fileURL)
+        guard case .undecodable = await store.load() else {
+            Issue.record("expected .undecodable")
+            return
+        }
+        #expect(try Data(contentsOf: store.undecodableCopyURL) == Data("broken 1".utf8))
+        #expect(!FileManager.default.fileExists(atPath: fileURL.path))
+
+        // A later broken file replaces the copy: never more than one.
+        try Data("broken 2".utf8).write(to: fileURL)
+        _ = await store.load()
+        #expect(try Data(contentsOf: store.undecodableCopyURL) == Data("broken 2".utf8))
+
+        // Saving works as before, and leaves the copy alone.
+        try await store.save(.fixture("fresh"))
+        guard case .loaded(let value) = await store.load() else {
+            Issue.record("expected .loaded")
+            return
+        }
+        #expect(value == .fixture("fresh"))
+        #expect(FileManager.default.fileExists(atPath: store.undecodableCopyURL.path))
+    }
+
+    @Test("without keepsUndecodableCopy an undecodable file stays where it is")
+    func undecodableCopyCanBeTurnedOff() async throws {
+        let fileURL = temporaryFileURL()
+        try FileManager.default.createDirectory(
+            at: fileURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try Data("broken".utf8).write(to: fileURL)
+        let store = AtomicJSONFileStore<PDFPageArrangement>(fileURL: fileURL, keepsUndecodableCopy: false)
+
+        _ = await store.load()
+
+        #expect(FileManager.default.fileExists(atPath: fileURL.path))
+        #expect(!FileManager.default.fileExists(atPath: store.undecodableCopyURL.path))
+    }
 }
