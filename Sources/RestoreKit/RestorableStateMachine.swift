@@ -12,7 +12,12 @@ public import Foundation
 /// The hot paths are `@inlinable`, so a client module specializes them for
 /// its own `State` instead of calling a generic implementation across the
 /// module boundary (see README, "Performance").
+///
+/// Fields of the current state read straight through the machine
+/// (`editor.title` for `editor.current.title`); members of the machine itself
+/// (`current`, `canUndo`, …) win over a field of the same name.
 @MainActor
+@dynamicMemberLookup
 public final class RestorableStateMachine<State: Codable & Sendable> {
     /// The state as it is now.
     @inlinable public var current: State { _current }
@@ -23,6 +28,10 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     @usableFromInline internal var _current: State
     @usableFromInline internal var undoStack: UndoRedoStack<State>
     @usableFromInline internal var redoStack: UndoRedoStack<State>
+    /// The key of the last `apply(_:coalescing:)`; `nil` after anything else.
+    @usableFromInline internal var lastCoalescingKey: AnyHashable?
+    /// Set by `mirror(into:state:canUndo:canRedo:)`; called after every change.
+    @usableFromInline internal var onChange: (() -> Void)?
 
     /// The start value and upper bound for `stackCapacity`.
     public let historyCapacity: HistoryCapacity
@@ -45,6 +54,73 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
 
     @inlinable public var canUndo: Bool { !undoStack.isEmpty }
     @inlinable public var canRedo: Bool { !redoStack.isEmpty }
+
+    /// The current state and whether undo/redo are possible, in one read —
+    /// made to be taken apart into an owner's properties:
+    ///
+    /// ```swift
+    /// (note, canUndo, canRedo) = stateMachine.status
+    /// ```
+    ///
+    /// For the state alone, read `current`.
+    @inlinable
+    // swiftlint:disable:next large_tuple - made to be destructured; see the example above
+    public var status: (state: State, canUndo: Bool, canRedo: Bool) {
+        (_current, canUndo, canRedo)
+    }
+
+    /// Keeps properties of `owner` in step with this machine: writes them now
+    /// and again after every change — `apply`, `update`, `set`, `undo`,
+    /// `redo`, `restore(from:)`, `setCurrentWithoutHistory(_:)`. Pass only
+    /// `state` when the owner shows no undo/redo controls.
+    ///
+    /// ```swift
+    /// @Observable final class NoteEditor: StateMachineRestorable {
+    ///     let stateMachine = RestorableStateMachine(initial: NoteState())
+    ///     private(set) var note = NoteState()
+    ///     private(set) var canUndo = false
+    ///     private(set) var canRedo = false
+    ///
+    ///     init() {
+    ///         stateMachine.mirror(into: self, state: \.note, canUndo: \.canUndo, canRedo: \.canRedo)
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// `owner` is held weakly, so an owner that holds the machine makes no
+    /// retain cycle. A machine mirrors into one owner: a second call replaces
+    /// the first. `canUndo`/`canRedo` are written only when they change, so
+    /// an `@Observable` owner does not redraw views that read only them.
+    public func mirror<Owner: AnyObject>(
+        into owner: Owner,
+        state: ReferenceWritableKeyPath<Owner, State>,
+        canUndo: ReferenceWritableKeyPath<Owner, Bool>? = nil,
+        canRedo: ReferenceWritableKeyPath<Owner, Bool>? = nil
+    ) {
+        onChange = { [weak self, weak owner] in
+            guard let self, let owner else { return }
+            owner[keyPath: state] = self._current
+            if let canUndo, owner[keyPath: canUndo] != self.canUndo {
+                owner[keyPath: canUndo] = self.canUndo
+            }
+            if let canRedo, owner[keyPath: canRedo] != self.canRedo {
+                owner[keyPath: canRedo] = self.canRedo
+            }
+        }
+        didChange()
+    }
+
+    /// Stops `mirror(into:state:canUndo:canRedo:)`; the owner keeps the
+    /// values it was last given.
+    public func stopMirroring() {
+        onChange = nil
+    }
+
+    @usableFromInline
+    internal func didChange() {
+        onChange?()
+    }
+
     @inlinable public var stackCapacity: Int { undoStack.capacity }
 
     /// Resizes both stacks to `capacity`, limited to
@@ -77,6 +153,87 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
         swap(&_current, &newState)
         undoStack.push(newState)
         redoStack.removeAll()
+        lastCoalescingKey = nil
+        didChange()
+    }
+
+    /// Applies `newState`, merging it into the previous step when that step
+    /// was applied with the same `key` — so typing "Hello" one character at a
+    /// time is one undo step, not five, the way `UndoManager` groups by event.
+    ///
+    /// Any other `apply`, `undo`, `redo` or `restore` ends the run: the next
+    /// change with the same key starts a new step.
+    @inlinable
+    public func apply(_ newState: consuming State, coalescing key: some Hashable) {
+        let key = AnyHashable(key)
+        guard lastCoalescingKey == key, canUndo else {
+            apply(newState)
+            lastCoalescingKey = key
+            return
+        }
+        // The state before the run stays on the undo stack; only `current` moves on.
+        _current = newState
+        redoStack.removeAll()
+        didChange()
+    }
+
+    /// Ends the current coalescing run: the next `apply(_:coalescing:)` starts
+    /// a new undo step even with the same key. Call it when an editing session
+    /// ends — the text field loses focus, the user pauses.
+    @inlinable
+    public func endCoalescing() {
+        lastCoalescingKey = nil
+    }
+
+    /// Applies a copy of the current state changed by `mutate`, as one step.
+    ///
+    /// ```swift
+    /// editor.stateMachine.update { $0.paragraphs.append(paragraph) }
+    /// ```
+    ///
+    /// Returns whether a step was recorded: always `true` here; the overload
+    /// for `Equatable` states skips a mutation that changed nothing.
+    @inlinable
+    @discardableResult
+    public func update(_ mutate: (inout State) throws -> Void) rethrows -> Bool {
+        var next = _current
+        try mutate(&next)
+        apply(next)
+        return true
+    }
+
+    /// Sets one field of the current state, as one step.
+    ///
+    /// ```swift
+    /// editor.stateMachine.set(\.title, to: "Draft")
+    /// editor.stateMachine.set(\.title, to: text, coalescing: true)  // one step per typing run
+    /// ```
+    ///
+    /// With `coalescing`, consecutive sets of the same key path merge into one
+    /// undo step (see `apply(_:coalescing:)`), the key path being the key.
+    @inlinable
+    @discardableResult
+    public func set<Value>(
+        _ keyPath: WritableKeyPath<State, Value>,
+        to value: Value,
+        coalescing: Bool = false
+    ) -> Bool {
+        var next = _current
+        next[keyPath: keyPath] = value
+        if coalescing {
+            apply(next, coalescing: keyPath)
+        } else {
+            apply(next)
+        }
+        return true
+    }
+
+    /// Reads a field of the current state: `machine.title` is
+    /// `machine.current.title`. Read-only — changes go through `apply`,
+    /// `update` or `set`, so every one of them is an undo step.
+    @inlinable
+    public subscript<Value>(dynamicMember keyPath: KeyPath<State, Value>) -> Value {
+        _current[keyPath: keyPath]
     }
 
     @inlinable
@@ -85,6 +242,8 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
         guard var state = undoStack.pop() else { return nil }
         swap(&_current, &state)
         redoStack.push(state)
+        lastCoalescingKey = nil
+        didChange()
         return _current
     }
 
@@ -94,6 +253,8 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
         guard var state = redoStack.pop() else { return nil }
         swap(&_current, &state)
         undoStack.push(state)
+        lastCoalescingKey = nil
+        didChange()
         return _current
     }
 
@@ -103,6 +264,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     @inlinable
     public func setCurrentWithoutHistory(_ state: consuming State) {
         _current = state
+        didChange()
     }
 
     /// Packages the current state and both stacks for persistence.
@@ -129,6 +291,8 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
         swap(&_current, &history.current)
         undoStack = UndoRedoStack(capacity: undoStack.capacity, elements: Self.take(&history.undoStack))
         redoStack = UndoRedoStack(capacity: redoStack.capacity, elements: Self.take(&history.redoStack))
+        lastCoalescingKey = nil
+        didChange()
     }
 
     /// Moves an array out of `array`, leaving it empty — so the caller's
@@ -138,5 +302,40 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
         var taken: [State] = []
         swap(&taken, &array)
         return taken
+    }
+}
+
+extension RestorableStateMachine where State: Equatable {
+    /// `update(_:)` that records no step when `mutate` left the state as it was.
+    @inlinable
+    @discardableResult
+    public func update(_ mutate: (inout State) throws -> Void) rethrows -> Bool {
+        var next = _current
+        try mutate(&next)
+        guard next != _current else { return false }
+        apply(next)
+        return true
+    }
+}
+
+extension RestorableStateMachine {
+    /// `set(_:to:coalescing:)` that records no step when the field already
+    /// holds `value`.
+    @inlinable
+    @discardableResult
+    public func set<Value: Equatable>(
+        _ keyPath: WritableKeyPath<State, Value>,
+        to value: Value,
+        coalescing: Bool = false
+    ) -> Bool {
+        guard _current[keyPath: keyPath] != value else { return false }
+        var next = _current
+        next[keyPath: keyPath] = value
+        if coalescing {
+            apply(next, coalescing: keyPath)
+        } else {
+            apply(next)
+        }
+        return true
     }
 }
