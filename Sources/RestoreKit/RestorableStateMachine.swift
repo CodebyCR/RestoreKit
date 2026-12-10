@@ -30,6 +30,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     @usableFromInline internal var lastCoalescingKey: AnyHashable?
     /// Set by `mirror(into:state:canUndo:canRedo:)`; called after every change.
     @usableFromInline internal var onChange: (() -> Void)?
+    @usableFromInline internal var checkpointStorage: [Checkpoint<State>] = []
 
     /// The start value and upper bound for `capacity`.
     public let historyCapacity: HistoryCapacity
@@ -285,7 +286,8 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
             current: timeline.current,
             undoStack: timeline.undoElements,
             redoStack: timeline.redoElements,
-            savedAt: savedAt
+            savedAt: savedAt,
+            checkpoints: checkpointStorage
         )
     }
 
@@ -305,6 +307,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
             redo: Self.take(&history.redoStack),
             capacity: timeline.capacity
         )
+        swap(&checkpointStorage, &history.checkpoints)
         lastCoalescingKey = nil
         didChange()
     }
@@ -350,6 +353,54 @@ extension RestorableStateMachine {
         } else {
             apply(next)
         }
+        return true
+    }
+}
+
+// MARK: - Checkpoints
+
+extension RestorableStateMachine {
+    /// The checkpoints, oldest first.
+    public var checkpoints: [Checkpoint<State>] { checkpointStorage }
+
+    /// Marks the current state to come back to later — "Original", "Before
+    /// import", "Version for the client". A checkpoint lives outside the
+    /// undo/redo timeline: the history dropping its oldest steps does not
+    /// touch it, and it is persisted with the history.
+    ///
+    /// Every checkpoint holds a whole `State`, and there is no limit: an app
+    /// that lets users create them freely should cap them itself.
+    ///
+    /// Changes no state, so a `mirror(into:…)` owner is not written.
+    @discardableResult
+    public func makeCheckpoint(named name: String, at date: Date = Date()) -> Checkpoint<State> {
+        let checkpoint = Checkpoint(name: name, createdAt: date, state: timeline.current)
+        checkpointStorage.append(checkpoint)
+        return checkpoint
+    }
+
+    /// Makes the checkpoint's state current **as a new step**: undo goes back
+    /// to where the user was, redo is cleared as after any change, and the
+    /// history before stays. Returns `false` for an unknown id.
+    @discardableResult
+    public func returnTo(_ id: Checkpoint<State>.ID) -> Bool {
+        guard let checkpoint = checkpointStorage.first(where: { $0.id == id }) else { return false }
+        apply(checkpoint.state)
+        return true
+    }
+
+    /// Removes a checkpoint and returns it; `nil` for an unknown id.
+    @discardableResult
+    public func removeCheckpoint(_ id: Checkpoint<State>.ID) -> Checkpoint<State>? {
+        guard let index = checkpointStorage.firstIndex(where: { $0.id == id }) else { return nil }
+        return checkpointStorage.remove(at: index)
+    }
+
+    /// Renames a checkpoint; `false` for an unknown id.
+    @discardableResult
+    public func renameCheckpoint(_ id: Checkpoint<State>.ID, to name: String) -> Bool {
+        guard let index = checkpointStorage.firstIndex(where: { $0.id == id }) else { return false }
+        checkpointStorage[index].name = name
         return true
     }
 }
