@@ -1,3 +1,6 @@
+// XCTMetric, measure(metrics:) and Task(name:) exist only in Apple's XCTest
+// and newer toolchains; the numbers only mean something on Apple hardware.
+#if canImport(Darwin)
 import Foundation
 import RestoreKit
 import XCTest
@@ -162,3 +165,5 @@ final class StateMachineRestorablePerformanceTests: XCTestCase {
         XCTAssertTrue(machine.canRedo)
     }
 }
+
+#endif
