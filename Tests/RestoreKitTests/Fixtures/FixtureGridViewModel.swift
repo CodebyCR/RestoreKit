@@ -7,8 +7,8 @@ import RestoreKit
 final class FixtureGridViewModel: Restorable {
     let stateMachine: RestorableStateMachine<PDFPageArrangement>
 
-    init(initial: PDFPageArrangement = .empty, stackCapacity: Int = 10) {
-        stateMachine = RestorableStateMachine(initial: initial, stackCapacity: stackCapacity)
+    init(initial: PDFPageArrangement = .empty, capacity: Int = 10) {
+        stateMachine = RestorableStateMachine(initial: initial, capacity: capacity)
     }
 
     func snapshotForPersistence() -> PersistedHistory<PDFPageArrangement> {

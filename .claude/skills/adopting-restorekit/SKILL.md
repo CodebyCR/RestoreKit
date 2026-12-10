@@ -60,12 +60,12 @@ final class EditorModel: Restorable {
 }
 ```
 
-`HistoryCapacity(initial:maximum:)` sets where the stacks start and how far they may grow;
-`stateMachine.setStackCapacity(_:)` resizes them at runtime (clamped, oldest entries dropped first),
-e.g. from a memory budget divided by the measured snapshot size. `stackCapacity: n` is the fixed
-shorthand. Details: https://github.com/CodebyCR/RestoreKit/wiki/History-Capacity
+`HistoryCapacity(initial:maximum:)` sets where the history starts and how far it may grow;
+`stateMachine.setCapacity(_:)` resizes it at runtime (clamped; redo steps furthest ahead dropped
+first, then the oldest undo steps), e.g. from a memory budget divided by the measured snapshot
+size; `slotCount` is the most states held at once. `capacity: n` is the fixed shorthand. Details: https://github.com/CodebyCR/RestoreKit/wiki/History-Capacity
 
-Hand values to `apply(_:)`, `restore(from:)` and `UndoRedoStack.push(_:)` as their **last use**
+Hand values to `apply(_:)` and `restore(from:)` as their **last use**
 (a fresh value, a local you don't touch afterwards): those parameters are `consuming`, so the value
 is moved in instead of copied.
 
