@@ -19,47 +19,58 @@ import XCTest
 final class RestoreKitPerformanceTests: XCTestCase {
     private let metrics: [any XCTMetric] = [XCTClockMetric(), XCTCPUMetric(), XCTMemoryMetric()]
 
-    // MARK: - UndoRedoStack
+    // MARK: - History at capacity
 
-    /// The common case: a small stack that is full almost all the time, so
-    /// every push also drops the oldest entry.
-    func testStackPushBeyondCapacity() {
+    /// The common case: a small history that is full almost all the time, so
+    /// every apply also drops the oldest step.
+    @MainActor
+    func testApplyBeyondCapacity() {
         let states = BenchmarkState.pool(1_000)
         measure(metrics: metrics) {
-            var stack = UndoRedoStack<BenchmarkState>(capacity: 10)
-            for round in 0..<200 {
+            let machine = RestorableStateMachine(initial: states[0], capacity: 10)
+            for _ in 0..<200 {
                 for state in states {
-                    stack.push(state)
+                    machine.apply(state)
                 }
-                XCTAssertEqual(stack.count, 10, "round \(round)")
             }
+            XCTAssertEqual(machine.persistedHistory().undoStack.count, 10)
         }
     }
 
-    /// A long history: dropping the oldest entry of a large, full stack.
-    func testStackPushBeyondLargeCapacity() {
+    /// A long history, same work as `testApplyBeyondCapacity`: with the ring
+    /// buffer, dropping the oldest step costs the same at capacity 10 000 as
+    /// at 10 — compare the two results.
+    @MainActor
+    func testApplyBeyondLargeCapacity() {
         let states = BenchmarkState.pool(1_000)
         measure(metrics: metrics) {
-            var stack = UndoRedoStack<BenchmarkState>(capacity: 1_000)
-            for _ in 0..<20 {
+            let machine = RestorableStateMachine(initial: states[0], capacity: 10_000)
+            for _ in 0..<200 {
                 for state in states {
-                    stack.push(state)
+                    machine.apply(state)
                 }
             }
-            XCTAssertEqual(stack.count, 1_000)
+            XCTAssertEqual(machine.capacity, 10_000)
+            XCTAssertTrue(machine.canUndo)
         }
     }
 
-    /// Rebuilding a stack from persisted elements that already fit — what
-    /// every `restore(from:)` does twice.
-    func testStackInitFromElementsWithinCapacity() {
-        let elements = BenchmarkState.pool(100)
+    /// Restoring a persisted history that already fits — what every
+    /// `restore(from:)` after a relaunch does.
+    @MainActor
+    func testRestoreWithinCapacity() {
+        let states = BenchmarkState.pool(201)
+        let history = PersistedHistory(
+            current: states[100],
+            undoStack: Array(states[0..<100]),
+            redoStack: Array(states[101...])
+        )
+        let machine = RestorableStateMachine(initial: states[0], capacity: 200)
         measure(metrics: metrics) {
-            var total = 0
-            for _ in 0..<100_000 {
-                total &+= UndoRedoStack(capacity: 100, elements: elements).count
+            for _ in 0..<10_000 {
+                machine.restore(from: history)
             }
-            XCTAssertEqual(total, 10_000_000)
+            XCTAssertEqual(machine.current, states[100])
         }
     }
 
@@ -71,7 +82,7 @@ final class RestoreKitPerformanceTests: XCTestCase {
     func testApplyUndoRedo() {
         let states = BenchmarkState.pool(1_000)
         measure(metrics: metrics) {
-            let machine = RestorableStateMachine(initial: states[0], stackCapacity: 50)
+            let machine = RestorableStateMachine(initial: states[0], capacity: 50)
             for _ in 0..<50 {
                 for state in states {
                     machine.apply(state)
@@ -89,14 +100,14 @@ final class RestoreKitPerformanceTests: XCTestCase {
     @MainActor
     func testPersistedHistoryRoundTrip() {
         let states = BenchmarkState.pool(201)
-        let source = RestorableStateMachine(initial: states[0], stackCapacity: 100)
+        let source = RestorableStateMachine(initial: states[0], capacity: 100)
         for state in states.dropFirst() {
             source.apply(state)
         }
         for _ in 0..<50 {
             source.undo()
         }
-        let target = RestorableStateMachine(initial: states[0], stackCapacity: 100)
+        let target = RestorableStateMachine(initial: states[0], capacity: 100)
 
         measure(metrics: metrics) {
             for _ in 0..<20_000 {

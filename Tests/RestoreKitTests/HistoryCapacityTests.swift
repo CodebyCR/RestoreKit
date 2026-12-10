@@ -19,25 +19,6 @@ struct HistoryCapacityTests {
         #expect(capacity.clamped(30) == 30)
         #expect(capacity.clamped(500) == 50)
     }
-
-    @Test("a stack can grow and keeps its entries")
-    func stackGrows() {
-        var stack = UndoRedoStack<Int>(capacity: 3, elements: [1, 2, 3])
-        stack.setCapacity(5)
-        stack.push(4)
-        stack.push(5)
-        #expect(stack.capacity == 5)
-        #expect(stack.elements == [1, 2, 3, 4, 5])
-    }
-
-    @Test("shrinking a stack drops the oldest entries")
-    func stackShrinks() {
-        var stack = UndoRedoStack<Int>(capacity: 5, elements: [1, 2, 3, 4, 5])
-        stack.setCapacity(2)
-        #expect(stack.elements == [4, 5])
-        stack.push(6)
-        #expect(stack.elements == [5, 6])
-    }
 }
 
 @MainActor
@@ -46,29 +27,54 @@ struct RestorableStateMachineCapacityTests {
     @Test("starts at the initial capacity")
     func startsAtInitial() {
         let machine = RestorableStateMachine(initial: 0, capacity: HistoryCapacity(initial: 4, maximum: 20))
-        #expect(machine.stackCapacity == 4)
+        #expect(machine.capacity == 4)
         #expect(machine.historyCapacity.maximum == 20)
     }
 
-    @Test("the stackCapacity initializer is a fixed capacity")
+    @Test("the Int capacity initializer is a fixed capacity")
     func legacyInitializerIsFixed() {
-        let machine = RestorableStateMachine(initial: 0, stackCapacity: 6)
+        let machine = RestorableStateMachine(initial: 0, capacity: 6)
         #expect(machine.historyCapacity == .fixed(6))
-        #expect(machine.setStackCapacity(100) == 6)
+        #expect(machine.setCapacity(100) == 6)
     }
 
-    @Test("setStackCapacity never goes beyond the maximum")
+    @Test("the default capacity is 10 steps in 11 slots")
+    func defaultCapacityAndSlots() {
+        let machine = RestorableStateMachine(initial: 0)
+        #expect(machine.capacity == 10)
+        #expect(machine.slotCount == 11)
+    }
+
+    @Test("shrinking reports a changed canRedo to a mirror")
+    func shrinkingNotifiesMirror() {
+        final class Owner {
+            var value = 0
+            var canRedo = false
+        }
+        let owner = Owner()
+        let machine = RestorableStateMachine(initial: 0, capacity: HistoryCapacity(initial: 10, maximum: 10))
+        machine.mirror(into: owner, state: \.value, canRedo: \.canRedo)
+        machine.apply(1)
+        machine.apply(2)
+        machine.undo() // undo [0], current 1, redo [2]
+        #expect(owner.canRedo)
+
+        machine.setCapacity(1) // one step left: the redo step goes, the undo step stays
+        #expect(!owner.canRedo)
+    }
+
+    @Test("setCapacity never goes beyond the maximum")
     func cannotExceedMaximum() {
         let machine = RestorableStateMachine(initial: 0, capacity: HistoryCapacity(initial: 4, maximum: 20))
-        #expect(machine.setStackCapacity(1_000) == 20)
-        #expect(machine.stackCapacity == 20)
+        #expect(machine.setCapacity(1_000) == 20)
+        #expect(machine.capacity == 20)
         for value in 1...50 {
             machine.apply(value)
         }
         #expect(machine.persistedHistory().undoStack.count == 20)
     }
 
-    @Test("shrinking drops the oldest undo steps and the furthest redo steps")
+    @Test("shrinking drops the furthest redo steps, then the oldest undo steps")
     func shrinkingDropsOldest() {
         let machine = RestorableStateMachine(initial: 0, capacity: HistoryCapacity(initial: 10, maximum: 10))
         for value in 1...8 {
@@ -78,24 +84,24 @@ struct RestorableStateMachineCapacityTests {
             machine.undo()
         }
         // current 5; undo stack [0, 1, 2, 3, 4]; redo stack [8, 7, 6] (next redo last).
-        #expect(machine.setStackCapacity(2) == 2)
+        #expect(machine.setCapacity(2) == 2)
 
         let history = machine.persistedHistory()
         #expect(history.current == 5)
         #expect(history.undoStack == [3, 4])
-        #expect(history.redoStack == [7, 6])
-        #expect(machine.redo() == 6)
-        #expect(machine.undo() == 5)
+        #expect(history.redoStack.isEmpty)
+        #expect(machine.redo() == nil)
+        #expect(machine.undo() == 4)
     }
 
     @Test("a restored history is trimmed to the capacity set at runtime")
     func restoreUsesCurrentCapacity() {
-        let source = RestorableStateMachine(initial: 0, stackCapacity: 10)
+        let source = RestorableStateMachine(initial: 0, capacity: 10)
         for value in 1...10 {
             source.apply(value)
         }
         let target = RestorableStateMachine(initial: 0, capacity: HistoryCapacity(initial: 10, maximum: 10))
-        target.setStackCapacity(3)
+        target.setCapacity(3)
         target.restore(from: source.persistedHistory())
         #expect(target.persistedHistory().undoStack == [7, 8, 9])
     }

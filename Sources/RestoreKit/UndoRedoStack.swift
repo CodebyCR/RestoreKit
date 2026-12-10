@@ -9,6 +9,11 @@ import Foundation
 /// The API is `@inlinable`, so a client module specializes it for its own
 /// `State` instead of calling a generic implementation across the module
 /// boundary (see README, "Performance").
+///
+/// No longer used by `RestorableStateMachine`, which keeps its history in a
+/// ring buffer: `apply` at capacity is O(1) there, while `push` onto a full
+/// stack shifts every entry.
+@available(*, deprecated, message: "RestorableStateMachine no longer uses it; it will be removed in RestoreKit 2.0")
 public struct UndoRedoStack<State: Sendable>: Sendable {
     /// The most entries the stack holds; change it with `setCapacity(_:)`.
     @inlinable public var capacity: Int { storedCapacity }
