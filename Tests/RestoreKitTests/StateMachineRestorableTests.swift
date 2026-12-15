@@ -13,7 +13,7 @@ private final class DefaultEditor: StateMachineRestorable {
 
 @MainActor
 private final class CustomEditor: StateMachineRestorable {
-    let stateMachine = RestorableStateMachine(initial: 0, stackCapacity: 5)
+    let stateMachine = RestorableStateMachine(initial: 0, capacity: 5)
     private(set) var restoreCount = 0
 
     func restore(from history: PersistedHistory<Int>) {

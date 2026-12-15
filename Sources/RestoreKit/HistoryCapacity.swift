@@ -1,7 +1,7 @@
-/// How many entries each undo/redo stack holds: a start value and an upper
+/// How many undo/redo steps the history holds: a start value and an upper
 /// bound.
 ///
-/// The stack starts at `initial` entries. The app can change the capacity
+/// The history starts at `initial` steps. The app can change the capacity
 /// at runtime — for example from the measured memory size of its `State` —
 /// but never beyond `maximum`, so a single anomalous measurement cannot
 /// make the history grow without limit:
@@ -14,16 +14,16 @@
 ///
 /// // Later, e.g. after measuring the snapshot size:
 /// let budget = 50 * 1_024 * 1_024                    // 50 MB for the history
-/// machine.setStackCapacity(budget / max(snapshotBytes, 1))  // clamped to 1...200
+/// machine.setCapacity(budget / max(snapshotBytes, 1))  // clamped to 1...200
 /// ```
 ///
-/// Shrinking drops the oldest entries first, the same way a full stack does
-/// on `push`. The capacity itself is not persisted: the app decides it at
+/// Shrinking drops the redo steps furthest ahead first, then the oldest undo
+/// steps. The capacity itself is not persisted: the app decides it at
 /// every launch, and a restored history is trimmed to it.
 public struct HistoryCapacity: Sendable, Hashable {
-    /// The capacity each stack starts with.
+    /// The capacity the history starts with.
     public let initial: Int
-    /// The largest capacity the stacks can ever be set to.
+    /// The largest capacity the history can ever be set to.
     public let maximum: Int
 
     /// - Precondition: `0 < initial <= maximum`.

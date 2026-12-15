@@ -7,7 +7,7 @@ public import Foundation
 ///
 /// `State` is expected to be a small, value-type snapshot — references and
 /// index ranges rather than the underlying data itself — so that keeping
-/// several of them on the undo/redo stacks stays cheap.
+/// several of them in the history stays cheap.
 ///
 /// The hot paths are `@inlinable`, so a client module specializes them for
 /// its own `State` instead of calling a generic implementation across the
@@ -20,40 +20,41 @@ public import Foundation
 @dynamicMemberLookup
 public final class RestorableStateMachine<State: Codable & Sendable> {
     /// The state as it is now.
-    @inlinable public var current: State { _current }
+    @inlinable public var current: State { timeline.current }
 
     // Internal rather than private so the @inlinable API below can use them;
     // not part of the public API.
-    // swiftlint:disable:next identifier_name - backing storage for the public `current`
-    @usableFromInline internal var _current: State
-    @usableFromInline internal var undoStack: UndoRedoStack<State>
-    @usableFromInline internal var redoStack: UndoRedoStack<State>
+    /// Undo steps, the current state and redo steps, in one ring buffer.
+    @usableFromInline internal var timeline: HistoryRing<State>
     /// The key of the last `apply(_:coalescing:)`; `nil` after anything else.
     @usableFromInline internal var lastCoalescingKey: AnyHashable?
     /// Set by `mirror(into:state:canUndo:canRedo:)`; called after every change.
     @usableFromInline internal var onChange: (() -> Void)?
 
-    /// The start value and upper bound for `stackCapacity`.
+    /// The start value and upper bound for `capacity`.
     public let historyCapacity: HistoryCapacity
 
-    /// Creates a state machine whose stacks start at `capacity.initial`
-    /// entries and can be resized up to `capacity.maximum` with
-    /// `setStackCapacity(_:)`.
+    /// Creates a state machine whose history starts at `capacity.initial`
+    /// steps and can be resized up to `capacity.maximum` with
+    /// `setCapacity(_:)`.
     public init(initial: State, capacity: HistoryCapacity) {
-        self._current = initial
         self.historyCapacity = capacity
-        self.undoStack = UndoRedoStack(capacity: capacity.initial)
-        self.redoStack = UndoRedoStack(capacity: capacity.initial)
+        self.timeline = HistoryRing(current: initial, capacity: capacity.initial)
     }
 
-    /// Creates a state machine with a fixed capacity of `stackCapacity`
-    /// entries per stack; same as `capacity: .fixed(stackCapacity)`.
-    public convenience init(initial: State, stackCapacity: Int = 10) {
+    /// Creates a state machine with a fixed capacity of `capacity` undo/redo
+    /// steps; same as `capacity: .fixed(capacity)`.
+    public convenience init(initial: State, capacity: Int = 10) {
+        self.init(initial: initial, capacity: .fixed(capacity))
+    }
+
+    @available(*, deprecated, renamed: "init(initial:capacity:)")
+    public convenience init(initial: State, stackCapacity: Int) {
         self.init(initial: initial, capacity: .fixed(stackCapacity))
     }
 
-    @inlinable public var canUndo: Bool { !undoStack.isEmpty }
-    @inlinable public var canRedo: Bool { !redoStack.isEmpty }
+    @inlinable public var canUndo: Bool { timeline.canUndo }
+    @inlinable public var canRedo: Bool { timeline.canRedo }
 
     /// The current state and whether undo/redo are possible, in one read —
     /// made to be taken apart into an owner's properties:
@@ -66,7 +67,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     @inlinable
     // swiftlint:disable:next large_tuple - made to be destructured; see the example above
     public var status: (state: State, canUndo: Bool, canRedo: Bool) {
-        (_current, canUndo, canRedo)
+        (timeline.current, canUndo, canRedo)
     }
 
     /// Keeps properties of `owner` in step with this machine: writes them now
@@ -99,7 +100,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     ) {
         onChange = { [weak self, weak owner] in
             guard let self, let owner else { return }
-            owner[keyPath: state] = self._current
+            owner[keyPath: state] = self.timeline.current
             if let canUndo, owner[keyPath: canUndo] != self.canUndo {
                 owner[keyPath: canUndo] = self.canUndo
             }
@@ -121,38 +122,52 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
         onChange?()
     }
 
-    @inlinable public var stackCapacity: Int { undoStack.capacity }
+    /// How many undo/redo steps the history keeps. Undo and redo steps
+    /// together never exceed it: an undo turns an undo step into a redo step.
+    @inlinable public var capacity: Int { timeline.capacity }
 
-    /// Resizes both stacks to `capacity`, limited to
+    /// `capacity + 1`, the steps plus the current state: the most states held
+    /// in memory at once. Times the measured size of a `State`, the upper
+    /// bound of what the history costs.
+    @inlinable public var slotCount: Int { timeline.slotCount }
+
+    @available(*, deprecated, renamed: "capacity")
+    public var stackCapacity: Int { capacity }
+
+    /// Resizes the history to `capacity` steps, limited to
     /// `1...historyCapacity.maximum`, and returns the capacity applied.
     ///
-    /// Shrinking drops the oldest entries of each stack first — the undo
-    /// steps furthest back and the redo steps furthest ahead. An app uses it
-    /// to size the history from what its `State` actually costs, e.g. a
-    /// memory budget divided by the measured snapshot size.
+    /// Shrinking drops the redo steps furthest ahead first, then the oldest
+    /// undo steps. An app uses it to size the history from what its `State`
+    /// actually costs, e.g. a memory budget divided by the measured snapshot
+    /// size.
+    @discardableResult
+    public func setCapacity(_ capacity: Int) -> Int {
+        let applied = historyCapacity.clamped(capacity)
+        timeline.setCapacity(applied)
+        didChange() // shrinking can change canUndo/canRedo
+        return applied
+    }
+
+    @available(*, deprecated, renamed: "setCapacity(_:)")
     @discardableResult
     public func setStackCapacity(_ capacity: Int) -> Int {
-        let applied = historyCapacity.clamped(capacity)
-        undoStack.setCapacity(applied)
-        redoStack.setCapacity(applied)
-        return applied
+        setCapacity(capacity)
     }
 
     /// Applies a new state resulting from a user action.
     ///
-    /// Pushes the current state onto the undo stack (dropping the oldest
-    /// entry once `stackCapacity` is exceeded) and clears the redo stack,
-    /// since it is no longer reachable from the new state.
+    /// The current state becomes the newest undo step (the oldest is dropped
+    /// once `capacity` is reached) and the redo steps are cleared, since they
+    /// are no longer reachable from the new state.
     ///
-    /// Ownership: `newState` is `consuming`, and `swap` moves it into
-    /// `current` while moving the old `current` out — onto the undo stack.
-    /// No state is copied and none is destroyed on the way; `undo()` and
-    /// `redo()` move states between the stacks the same way.
+    /// O(1) at any capacity: the history is a ring buffer, so a full history
+    /// overwrites its oldest slot instead of shifting entries. `newState` is
+    /// `consuming` and moved into that slot; `undo()` and `redo()` only move
+    /// the cursor and copy no state.
     @inlinable
     public func apply(_ newState: consuming State) {
-        swap(&_current, &newState)
-        undoStack.push(newState)
-        redoStack.removeAll()
+        timeline.apply(newState)
         lastCoalescingKey = nil
         didChange()
     }
@@ -171,9 +186,9 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
             lastCoalescingKey = key
             return
         }
-        // The state before the run stays on the undo stack; only `current` moves on.
-        _current = newState
-        redoStack.removeAll()
+        // The state before the run stays an undo step; only `current` moves on.
+        timeline.current = newState
+        timeline.removeRedo()
         didChange()
     }
 
@@ -196,7 +211,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     @inlinable
     @discardableResult
     public func update(_ mutate: (inout State) throws -> Void) rethrows -> Bool {
-        var next = _current
+        var next = timeline.current
         try mutate(&next)
         apply(next)
         return true
@@ -218,7 +233,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
         to value: Value,
         coalescing: Bool = false
     ) -> Bool {
-        var next = _current
+        var next = timeline.current
         next[keyPath: keyPath] = value
         if coalescing {
             apply(next, coalescing: keyPath)
@@ -233,29 +248,25 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     /// `update` or `set`, so every one of them is an undo step.
     @inlinable
     public subscript<Value>(dynamicMember keyPath: KeyPath<State, Value>) -> Value {
-        _current[keyPath: keyPath]
+        timeline.current[keyPath: keyPath]
     }
 
     @inlinable
     @discardableResult
     public func undo() -> State? {
-        guard var state = undoStack.pop() else { return nil }
-        swap(&_current, &state)
-        redoStack.push(state)
+        guard timeline.undo() else { return nil }
         lastCoalescingKey = nil
         didChange()
-        return _current
+        return timeline.current
     }
 
     @inlinable
     @discardableResult
     public func redo() -> State? {
-        guard var state = redoStack.pop() else { return nil }
-        swap(&_current, &state)
-        undoStack.push(state)
+        guard timeline.redo() else { return nil }
         lastCoalescingKey = nil
         didChange()
-        return _current
+        return timeline.current
     }
 
     /// Replaces the current state without touching the undo/redo history.
@@ -263,34 +274,37 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     /// bringing back a persisted history.
     @inlinable
     public func setCurrentWithoutHistory(_ state: consuming State) {
-        _current = state
+        timeline.current = state
         didChange()
     }
 
-    /// Packages the current state and both stacks for persistence.
+    /// Packages the current state and the undo/redo steps for persistence.
     @inlinable
     public func persistedHistory(savedAt: Date = Date()) -> PersistedHistory<State> {
         PersistedHistory(
-            current: _current,
-            undoStack: undoStack.elements,
-            redoStack: redoStack.elements,
+            current: timeline.current,
+            undoStack: timeline.undoElements,
+            redoStack: timeline.redoElements,
             savedAt: savedAt
         )
     }
 
-    /// Replaces state and both stacks with a previously persisted history,
-    /// e.g. right after the app returns to the foreground. The stacks are
-    /// trimmed to this machine's `stackCapacity` if the persisted history
-    /// somehow holds more entries than that.
+    /// Replaces state and history with a previously persisted history, e.g.
+    /// right after the app returns to the foreground. A history with more
+    /// steps than this machine's `capacity` is trimmed as `setCapacity(_:)`
+    /// trims: redo steps furthest ahead first, then the oldest undo steps.
     ///
     /// `history` is `consuming`, and its parts are moved out rather than
     /// copied: pass a history you no longer need (as `Restorable.restore(from:)`
     /// usually does) and nothing is copied at all.
     @inlinable
     public func restore(from history: consuming PersistedHistory<State>) {
-        swap(&_current, &history.current)
-        undoStack = UndoRedoStack(capacity: undoStack.capacity, elements: Self.take(&history.undoStack))
-        redoStack = UndoRedoStack(capacity: redoStack.capacity, elements: Self.take(&history.redoStack))
+        timeline = HistoryRing(
+            current: history.current,
+            undo: Self.take(&history.undoStack),
+            redo: Self.take(&history.redoStack),
+            capacity: timeline.capacity
+        )
         lastCoalescingKey = nil
         didChange()
     }
@@ -310,9 +324,9 @@ extension RestorableStateMachine where State: Equatable {
     @inlinable
     @discardableResult
     public func update(_ mutate: (inout State) throws -> Void) rethrows -> Bool {
-        var next = _current
+        var next = timeline.current
         try mutate(&next)
-        guard next != _current else { return false }
+        guard next != timeline.current else { return false }
         apply(next)
         return true
     }
@@ -328,8 +342,8 @@ extension RestorableStateMachine {
         to value: Value,
         coalescing: Bool = false
     ) -> Bool {
-        guard _current[keyPath: keyPath] != value else { return false }
-        var next = _current
+        guard timeline.current[keyPath: keyPath] != value else { return false }
+        var next = timeline.current
         next[keyPath: keyPath] = value
         if coalescing {
             apply(next, coalescing: keyPath)
