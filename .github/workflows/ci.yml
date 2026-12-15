@@ -73,3 +73,34 @@ jobs:
 
       - name: Build for iOS
         run: xcodebuild build -quiet -scheme RestoreKit -destination 'generic/platform=iOS'
+
+  test-linux:
+    name: Build & Test (Linux, Swift ${{ matrix.swift }})
+    runs-on: ubuntu-latest
+    container: swift:${{ matrix.swift }}
+    strategy:
+      fail-fast: false
+      matrix:
+        swift: ["6.0", "6.2"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build (warnings as errors)
+        run: swift build -Xswiftc -warnings-as-errors
+
+      - name: Test
+        run: swift test
+
+  test-android:
+    name: Build & Test (Android)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Cross-compiles with the Swift SDK for Android and runs the tests on an emulator.
+      - name: Build & test for Android
+        uses: skiptools/swift-android-action@v2

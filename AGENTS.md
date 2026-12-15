@@ -21,7 +21,7 @@ in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to 
 | `StateMachineRestorable` | `Restorable` with defaults from a `stateMachine` property (restates `associatedtype State` so it is inferred) |
 | `RestorableController<Target>` | scene phase → save / restore |
 | `RestorePhase` | mirrors `ScenePhase` without importing SwiftUI |
-| `RestoreKitLog` | unified-log loggers, subsystem `RestoreKit` |
+| `RestoreKitLog` | unified-log loggers, subsystem `RestoreKit`; a stderr stand-in where `os` is missing |
 
 ## Hard rules
 
@@ -48,7 +48,10 @@ in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to 
 ## Platforms & toolchain
 
 - `swift-tools-version: 6.0`, Swift 6 language mode (complete strict-concurrency checking),
-  iOS 17+ / iPadOS 17+ / macOS 14+ / visionOS 1+.
+  iOS 17+ / iPadOS 17+ / macOS 14+ / visionOS 1+, plus Linux and Android (Swift 6.0+).
+- **Apple-only APIs behind `#if canImport(…)`**, never behind `#if os(…)` lists or custom flags:
+  `os.Logger` is reached only through `RestoreKitLogger`, which falls back to standard error
+  where `os` is missing. Call sites keep the `Logger` interpolation (`privacy:`) on every platform.
 - Every target enables `ExistentialAny` and `InternalImportsByDefault`: write `any` for existentials,
   and `public import` only where a public signature needs the module's types (Foundation for
   `Date`/`URL`, SwiftUI for the `ScenePhase` bridge).
@@ -73,7 +76,8 @@ git config core.hooksPath .githooks     # once per clone: format staged files on
 ```
 
 CI (`.github/workflows/ci.yml`) runs lint, format check, macOS tests with a coverage summary, the
-performance suite and an iOS build on every pull request to `main`.
+performance suite, an iOS build, Linux builds and tests (Swift 6.0 and 6.2) and an Android build
+and test on every pull request to `main`.
 
 ## Style
 

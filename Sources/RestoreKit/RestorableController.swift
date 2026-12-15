@@ -1,5 +1,5 @@
 public import Foundation
-import Observation
+public import Observation
 
 /// Watches scene-phase changes and persists/restores a `Restorable`'s state
 /// through an `AtomicJSONFileStore`.
