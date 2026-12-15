@@ -35,15 +35,29 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
     private let fileURL: URL
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
+    private let keepsUndecodableCopy: Bool
 
+    /// Where `load()` sets aside a file that does not decode: the store's
+    /// file name plus `.undecodable`. One slot — a later broken file replaces
+    /// an earlier one — so it never takes more than one file's worth of space.
+    nonisolated public let undecodableCopyURL: URL
+
+    /// - Parameter keepsUndecodableCopy: when `true` (the default), a file
+    ///   that does not decode is renamed to `undecodableCopyURL` before the
+    ///   next save can overwrite it — for a bug report, a support case or a
+    ///   later migration. A rename on the failure path only: nothing is read,
+    ///   scanned or cleaned up at launch.
     public init(
         fileURL: URL,
         encoder: JSONEncoder = AtomicJSONFileStore.defaultEncoder(),
-        decoder: JSONDecoder = AtomicJSONFileStore.defaultDecoder()
+        decoder: JSONDecoder = AtomicJSONFileStore.defaultDecoder(),
+        keepsUndecodableCopy: Bool = true
     ) {
         self.fileURL = fileURL
         self.encoder = encoder
         self.decoder = decoder
+        self.keepsUndecodableCopy = keepsUndecodableCopy
+        self.undecodableCopyURL = fileURL.appendingPathExtension("undecodable")
     }
 
     public static func defaultEncoder() -> JSONEncoder {
@@ -115,6 +129,9 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
             RestoreKitLog.store.error(
                 "Decoding \(self.fileURL.lastPathComponent, privacy: .private) (\(data.count, privacy: .public) bytes) failed: \(error.restoreKitCode, privacy: .public) – \(String(describing: error), privacy: .private)"
             )
+            if keepsUndecodableCopy {
+                setAsideUndecodableFile()
+            }
             return .undecodable(error)
         }
     }
@@ -131,6 +148,29 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
                 "Deleting \(self.fileURL.lastPathComponent, privacy: .private) failed: \(error.restoreKitCode, privacy: .public) – \(String(describing: error), privacy: .private)"
             )
             throw error
+        }
+    }
+
+    /// Renames the file to `undecodableCopyURL`, replacing an earlier copy.
+    /// A failure is logged and otherwise ignored: the load result stays
+    /// `.undecodable` either way, and the behaviour is then what it was
+    /// without a copy.
+    private func setAsideUndecodableFile() {
+        let fileManager = FileManager.default
+        do {
+            do {
+                try fileManager.removeItem(at: undecodableCopyURL)
+            } catch  where Self.isMissingFile(error) {
+                // No earlier copy.
+            }
+            try fileManager.moveItem(at: fileURL, to: undecodableCopyURL)
+            RestoreKitLog.store.notice(
+                "Set the undecodable file aside as \(self.undecodableCopyURL.lastPathComponent, privacy: .private)"
+            )
+        } catch {
+            RestoreKitLog.store.error(
+                "Setting the undecodable file aside failed: \(error.restoreKitCode, privacy: .public)"
+            )
         }
     }
 
