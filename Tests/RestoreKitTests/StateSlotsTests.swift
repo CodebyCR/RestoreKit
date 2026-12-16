@@ -1,3 +1,5 @@
+import Foundation
+import Observation
 import Testing
 
 @testable import RestoreKit
@@ -95,6 +97,100 @@ struct StateSlotsTests {
         #expect(restored.active.current.cutoff == 2_000)
         #expect(restored.machines[0].current.cutoff == 500)
         #expect(restored.machines[0].canUndo)
+    }
+
+    // MARK: - Loading
+
+    private static func roundTrip(_ slots: PersistedSlots<Params>) throws -> PersistedSlots<Params> {
+        try JSONDecoder().decode(PersistedSlots<Params>.self, from: JSONEncoder().encode(slots))
+    }
+
+    private static func abSlots(loading: LoadingStrategy) -> StateSlots<Params> {
+        let slots = StateSlots(initial: Params(), capacity: Self.capacity, loading: loading)
+        slots.active.set(\.cutoff, to: 500) // A
+        slots.toggle()
+        slots.active.set(\.cutoff, to: 2_000) // B, active
+        return slots
+    }
+
+    @Test("onDemand: only the active slot is decoded at launch; the others on first use")
+    func inactiveSlotsOnDemand() throws {
+        let saved = try Self.roundTrip(Self.abSlots(loading: .onDemand).persistedSlots())
+        guard case .encoded = saved.entries[0], case .decoded = saved.entries[1] else {
+            Issue.record("expected A encoded and B (active) plain")
+            return
+        }
+
+        let restored = StateSlots(initial: Params(), capacity: Self.capacity)
+        restored.restore(from: saved)
+        #expect(restored.active.current.cutoff == 2_000)
+
+        // Saving before A is used passes its bytes on.
+        let resaved = restored.persistedSlots()
+        guard case .encoded(let untouched) = resaved.entries[0], case .encoded(let original) = saved.entries[0] else {
+            Issue.record("A decoded without being used")
+            return
+        }
+        #expect(untouched == original)
+
+        restored.toggle() // first use of A
+        #expect(restored.active.current.cutoff == 500)
+        #expect(restored.active.canUndo)
+        #expect(restored.slotDecodingError == nil)
+    }
+
+    @Test("eager: every slot is plain JSON")
+    func eagerSlots() throws {
+        let saved = try Self.roundTrip(Self.abSlots(loading: .eager).persistedSlots())
+        #expect(saved.loading == .eager)
+        for index in 0..<saved.count {
+            guard case .decoded = saved.entries[index] else {
+                Issue.record("slot \(index) encoded")
+                return
+            }
+        }
+        #expect(try saved.history(at: 0).current.cutoff == 500)
+    }
+
+    @Test("a slot that does not decode starts fresh, with the error kept")
+    func undecodableSlot() throws {
+        let garbage = Data("{}".utf8)
+        let saved = PersistedSlots<Params>(
+            entries: [
+                .encoded(garbage), .decoded(PersistedHistory(current: Params(cutoff: 7), undoStack: [], redoStack: []))
+            ],
+            activeIndex: 1,
+            loading: .onDemand
+        )
+        let slots = StateSlots(initial: Params(), capacity: Self.capacity)
+        slots.restore(from: saved)
+        #expect(slots.active.current.cutoff == 7)
+
+        slots.toggle()
+        #expect(slots.active.current == Params())
+        #expect(slots.slotDecodingError?.data == garbage)
+    }
+
+    @Test("each slot keeps its own checkpoints and settings")
+    func checkpointsPerSlot() throws {
+        let slots = StateSlots(initial: Params(), capacity: Self.capacity, checkpointLimit: 2)
+        try slots.active.makeCheckpoint(named: "A original")
+        slots.toggle()
+        #expect(slots.active.checkpoints.isEmpty)
+        #expect(slots.active.checkpointLimit == 2)
+    }
+
+    @Test("activeIndex is observable")
+    func activeIndexIsObservable() async {
+        let slots = StateSlots(initial: Params(), capacity: Self.capacity)
+        await confirmation { changed in
+            withObservationTracking {
+                _ = slots.activeIndex
+            } onChange: {
+                changed()
+            }
+            slots.toggle()
+        }
     }
 
     @Test("restoring into fewer slots clamps the active index")

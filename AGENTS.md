@@ -15,7 +15,11 @@ in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to 
 | `UndoRedoStack<State>` | **deprecated**, unused since `HistoryRing`; removed in 2.0 |
 | `HistoryCapacity` | start value and upper bound for the history; `setCapacity(_:)` resizes at runtime |
 | `RestorableStateMachine<State>` | current state + undo/redo history in a `HistoryRing`; `apply(_:)` snapshots whole states |
-| `PersistedHistory<State>` | current state + both stacks — the unit written to disk |
+| `PersistedHistory<State>` | current state + both stacks + kept states — the unit written to disk |
+| `Checkpoint<State>` / `Snapshot<State>` / `KeptStates<State>` | states kept outside the timeline: named checkpoints (never dropped; `checkpointLimit`, default 1, refuses with `CheckpointError`) and automatic snapshots (oldest dropped) |
+| `SnapshotStrategy` | protocol: when a machine snapshots on its own and how many it keeps; `.never` (default), `.manual`, `.every(steps:)`, `.every(interval:)`, or the app's own type |
+| `LoadingStrategy` | closed set: `.onDemand` (default) keeps kept states and inactive slots as an encoded part of the same file, decoded on first use; `.eager` writes plain JSON |
+| `StateSlots<State>` | `@Observable` A/B slots, one machine each (own history, checkpoints, snapshots); inactive slots decoded on demand |
 | `AtomicJSONFileStore<State>` | actor; `.atomic` JSON writes; `load()` returns `.missing` / `.undecodable` / `.unreadable` |
 | `RestoreStrategy<State>` | turns a `LoadResult` into `.restore` / `.startFresh` / `.startFreshWithoutSaving` |
 | `Restorable` | `@MainActor` protocol a view model implements |

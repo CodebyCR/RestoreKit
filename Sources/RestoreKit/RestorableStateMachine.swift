@@ -16,6 +16,16 @@ public import Foundation
 /// Fields of the current state read straight through the machine
 /// (`editor.title` for `editor.current.title`); members of the machine itself
 /// (`current`, `canUndo`, …) win over a field of the same name.
+///
+/// ## Memory
+///
+/// Every entry holds a whole `State`. At most, a machine holds
+/// `slotCount` (`capacity + 1`) states in its history, plus `checkpointLimit`
+/// checkpoints and `snapshotStrategy.limit` snapshots — more checkpoints only
+/// if a restored file brought more. Multiply by the measured size of a
+/// `State` for the budget; `StateSlots` multiplies it again by its slot count.
+/// With `LoadingStrategy.onDemand`, checkpoints and snapshots restored from
+/// disk take no memory until they are first used.
 @MainActor
 @dynamicMemberLookup
 public final class RestorableStateMachine<State: Codable & Sendable> {
@@ -30,23 +40,105 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     @usableFromInline internal var lastCoalescingKey: AnyHashable?
     /// Set by `mirror(into:state:canUndo:canRedo:)`; called after every change.
     @usableFromInline internal var onChange: (() -> Void)?
-    @usableFromInline internal var checkpointStorage: [Checkpoint<State>] = []
+    /// Checkpoints and snapshots; still encoded after a restore with
+    /// `LoadingStrategy.onDemand` until something needs them.
+    @usableFromInline internal var keptStorage: DeferredKeptStates<State> = .empty
+    /// `snapshotStrategy.takesAutomaticSnapshots`, read on every `apply`.
+    @usableFromInline internal var takesAutomaticSnapshots: Bool
+    /// `snapshotStrategy.persistsSnapshots` and `.limit`, read on every save
+    /// and restore — cached so those paths do not call into an existential.
+    @usableFromInline internal var persistsSnapshots: Bool
+    @usableFromInline internal var snapshotLimit: Int
+    /// New undo steps since the last snapshot.
+    @usableFromInline internal var stepsSinceSnapshot = 0
+    /// `SnapshotContext.periodStart`.
+    @usableFromInline internal var snapshotPeriodStart = Date()
 
     /// The start value and upper bound for `capacity`.
     public let historyCapacity: HistoryCapacity
 
+    /// The most checkpoints `makeCheckpoint(named:at:)` makes; 1 unless the
+    /// app sets another. Never enforced by dropping one: at the limit,
+    /// `makeCheckpoint` throws. Lowering it, or restoring a file with more,
+    /// keeps the checkpoints there are.
+    ///
+    /// - Precondition: `checkpointLimit >= 0`.
+    public var checkpointLimit: Int {
+        didSet { precondition(checkpointLimit >= 0, "checkpointLimit must not be negative") }
+    }
+
+    /// When snapshots are taken on their own, and how many are kept;
+    /// `.never` unless the app sets another. A strategy with a lower `limit`
+    /// drops the oldest snapshots.
+    public var snapshotStrategy: any SnapshotStrategy {
+        didSet {
+            takesAutomaticSnapshots = snapshotStrategy.takesAutomaticSnapshots
+            persistsSnapshots = snapshotStrategy.persistsSnapshots
+            snapshotLimit = snapshotStrategy.limit
+            snapshotPeriodStart = Date()
+            if case .decoded = keptStorage {
+                withKeptStates { trimSnapshots(&$0) }
+            }
+        }
+    }
+
+    /// How `persistedHistory(savedAt:)` writes checkpoints and snapshots, and
+    /// so what the next launch decodes right away. `.onDemand` unless the app
+    /// sets another.
+    public var loading: LoadingStrategy
+
+    /// Set when checkpoints and snapshots kept encoded at launch did not
+    /// decode when they were first needed; they start empty then, and the
+    /// next save replaces them. Cleared by `restore(from:)`.
+    public internal(set) var keptStatesError: DeferredDecodingError? {
+        get { keptStatesErrorStorage }
+        set { keptStatesErrorStorage = newValue }
+    }
+    @usableFromInline internal var keptStatesErrorStorage: DeferredDecodingError?
+
     /// Creates a state machine whose history starts at `capacity.initial`
     /// steps and can be resized up to `capacity.maximum` with
     /// `setCapacity(_:)`.
-    public init(initial: State, capacity: HistoryCapacity) {
+    ///
+    /// - Parameters:
+    ///   - checkpointLimit: see `checkpointLimit`.
+    ///   - snapshotStrategy: see `snapshotStrategy`.
+    ///   - loading: see `loading`.
+    @inlinable
+    public init(
+        initial: State,
+        capacity: HistoryCapacity,
+        checkpointLimit: Int = 1,
+        snapshotStrategy: any SnapshotStrategy = .never,
+        loading: LoadingStrategy = .onDemand
+    ) {
+        precondition(checkpointLimit >= 0, "checkpointLimit must not be negative")
         self.historyCapacity = capacity
         self.timeline = HistoryRing(current: initial, capacity: capacity.initial)
+        self.checkpointLimit = checkpointLimit
+        self.snapshotStrategy = snapshotStrategy
+        self.takesAutomaticSnapshots = snapshotStrategy.takesAutomaticSnapshots
+        self.persistsSnapshots = snapshotStrategy.persistsSnapshots
+        self.snapshotLimit = snapshotStrategy.limit
+        self.loading = loading
     }
 
     /// Creates a state machine with a fixed capacity of `capacity` undo/redo
     /// steps; same as `capacity: .fixed(capacity)`.
-    public convenience init(initial: State, capacity: Int = 10) {
-        self.init(initial: initial, capacity: .fixed(capacity))
+    public convenience init(
+        initial: State,
+        capacity: Int = 10,
+        checkpointLimit: Int = 1,
+        snapshotStrategy: any SnapshotStrategy = .never,
+        loading: LoadingStrategy = .onDemand
+    ) {
+        self.init(
+            initial: initial,
+            capacity: .fixed(capacity),
+            checkpointLimit: checkpointLimit,
+            snapshotStrategy: snapshotStrategy,
+            loading: loading
+        )
     }
 
     @available(*, deprecated, renamed: "init(initial:capacity:)")
@@ -170,6 +262,9 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     public func apply(_ newState: consuming State) {
         timeline.apply(newState)
         lastCoalescingKey = nil
+        if takesAutomaticSnapshots {
+            countStepForSnapshots()
+        }
         didChange()
     }
 
@@ -279,7 +374,9 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
         didChange()
     }
 
-    /// Packages the current state and the undo/redo steps for persistence.
+    /// Packages the current state, the undo/redo steps and the kept states
+    /// for persistence, written as `loading` says. Kept states not used since
+    /// a restore are passed on as the bytes that were read, not decoded.
     @inlinable
     public func persistedHistory(savedAt: Date = Date()) -> PersistedHistory<State> {
         PersistedHistory(
@@ -287,7 +384,8 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
             undoStack: timeline.undoElements,
             redoStack: timeline.redoElements,
             savedAt: savedAt,
-            checkpoints: checkpointStorage
+            keptStorage: keptStorageForPersistence(),
+            loading: loading
         )
     }
 
@@ -298,7 +396,8 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     ///
     /// `history` is `consuming`, and its parts are moved out rather than
     /// copied: pass a history you no longer need (as `Restorable.restore(from:)`
-    /// usually does) and nothing is copied at all.
+    /// usually does) and nothing is copied at all. Kept states the file held
+    /// encoded stay encoded until they are first used.
     @inlinable
     public func restore(from history: consuming PersistedHistory<State>) {
         timeline = HistoryRing(
@@ -307,8 +406,9 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
             redo: Self.take(&history.redoStack),
             capacity: timeline.capacity
         )
-        swap(&checkpointStorage, &history.checkpoints)
+        swap(&keptStorage, &history.keptStorage)
         lastCoalescingKey = nil
+        didRestoreKeptStates()
         didChange()
     }
 
@@ -353,54 +453,6 @@ extension RestorableStateMachine {
         } else {
             apply(next)
         }
-        return true
-    }
-}
-
-// MARK: - Checkpoints
-
-extension RestorableStateMachine {
-    /// The checkpoints, oldest first.
-    public var checkpoints: [Checkpoint<State>] { checkpointStorage }
-
-    /// Marks the current state to come back to later — "Original", "Before
-    /// import", "Version for the client". A checkpoint lives outside the
-    /// undo/redo timeline: the history dropping its oldest steps does not
-    /// touch it, and it is persisted with the history.
-    ///
-    /// Every checkpoint holds a whole `State`, and there is no limit: an app
-    /// that lets users create them freely should cap them itself.
-    ///
-    /// Changes no state, so a `mirror(into:…)` owner is not written.
-    @discardableResult
-    public func makeCheckpoint(named name: String, at date: Date = Date()) -> Checkpoint<State> {
-        let checkpoint = Checkpoint(name: name, createdAt: date, state: timeline.current)
-        checkpointStorage.append(checkpoint)
-        return checkpoint
-    }
-
-    /// Makes the checkpoint's state current **as a new step**: undo goes back
-    /// to where the user was, redo is cleared as after any change, and the
-    /// history before stays. Returns `false` for an unknown id.
-    @discardableResult
-    public func returnTo(_ id: Checkpoint<State>.ID) -> Bool {
-        guard let checkpoint = checkpointStorage.first(where: { $0.id == id }) else { return false }
-        apply(checkpoint.state)
-        return true
-    }
-
-    /// Removes a checkpoint and returns it; `nil` for an unknown id.
-    @discardableResult
-    public func removeCheckpoint(_ id: Checkpoint<State>.ID) -> Checkpoint<State>? {
-        guard let index = checkpointStorage.firstIndex(where: { $0.id == id }) else { return nil }
-        return checkpointStorage.remove(at: index)
-    }
-
-    /// Renames a checkpoint; `false` for an unknown id.
-    @discardableResult
-    public func renameCheckpoint(_ id: Checkpoint<State>.ID, to name: String) -> Bool {
-        guard let index = checkpointStorage.firstIndex(where: { $0.id == id }) else { return false }
-        checkpointStorage[index].name = name
         return true
     }
 }
