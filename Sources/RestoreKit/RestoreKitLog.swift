@@ -17,6 +17,8 @@ typealias RestoreKitLogger = Logger
 ///   could not be read or decoded (with the underlying error).
 /// - `Controller` — what a `RestorableController` decided: restored, started
 ///   fresh (and why), suspended saving, skipped a save.
+/// - `History` — checkpoints, snapshots and slots: a refused checkpoint, a
+///   part kept encoded at launch that did not decode when it was needed.
 ///
 /// Nothing in the package fails silently: every error is either thrown,
 /// returned as a value (`LoadResult`, `RestoreDecision`), kept in
@@ -28,6 +30,7 @@ enum RestoreKitLog {
     static let subsystem = "RestoreKit"
     static let store = RestoreKitLogger(subsystem: subsystem, category: "Store")
     static let controller = RestoreKitLogger(subsystem: subsystem, category: "Controller")
+    static let history = RestoreKitLogger(subsystem: subsystem, category: "History")
 }
 
 extension Error {
