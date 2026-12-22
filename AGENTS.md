@@ -20,6 +20,7 @@ in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to 
 | `SnapshotStrategy` | protocol: when a machine snapshots on its own and how many it keeps; `.never` (default), `.manual`, `.every(steps:)`, `.every(interval:)`, or the app's own type |
 | `LoadingStrategy` | closed set: `.onDemand` (default) keeps kept states and inactive slots as an encoded part of the same file, decoded on first use; `.eager` writes plain JSON |
 | `StateSlots<State>` | `@Observable` A/B slots, one machine each (own history, checkpoints, snapshots); inactive slots decoded on demand |
+| `PersistedSlots<State>` | what `StateSlots` writes: the active slot in the shape of `PersistedHistory`, the others under `otherSlots`, so each type (and 1.4) decodes the other's files |
 | `AtomicJSONFileStore<State>` | actor; `.atomic` JSON writes; `load()` returns `.missing` / `.undecodable` / `.unreadable` |
 | `RestoreStrategy<State>` | turns a `LoadResult` into `.restore` / `.startFresh` / `.startFreshWithoutSaving` |
 | `Restorable` | `@MainActor` protocol a view model implements |

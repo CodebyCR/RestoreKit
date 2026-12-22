@@ -10,6 +10,9 @@ public import Foundation
 /// `.onDemand`), which decoding leaves as it is until `keptStates()` or the
 /// machine needs them. With none kept, neither is written, and the file has
 /// the shape of RestoreKit 1.4.
+///
+/// `PersistedSlots` writes the same format with more slots beside it, so each
+/// type decodes the other's files.
 public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
     /// The state as it was when this history was captured.
     public var current: State
@@ -87,9 +90,24 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
         case current, undoStack, redoStack, savedAt, checkpoints, snapshots, keptStates
     }
 
+    /// The key `PersistedSlots` writes the slots beside the active one under.
+    private enum SlotsKey: String, CodingKey {
+        case otherSlots
+    }
+
+    /// Decodes a history file, or the active slot of a `PersistedSlots` file.
+    public init(from decoder: any Decoder) throws {
+        try self.init(activeSlotFrom: decoder)
+        if try decoder.container(keyedBy: SlotsKey.self).contains(.otherSlots) {
+            RestoreKitLog.history.notice(
+                "Read a slots file as one history: only the active slot; the next save drops the others"
+            )
+        }
+    }
+
     // Written out for the kept states: the on-disk format is API, and files
     // from before them must keep decoding (AGENTS.md, rule 6).
-    public init(from decoder: any Decoder) throws {
+    internal init(activeSlotFrom decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         current = try container.decode(State.self, forKey: .current)
         undoStack = try container.decode([State].self, forKey: .undoStack)

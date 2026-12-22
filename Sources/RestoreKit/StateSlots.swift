@@ -38,6 +38,8 @@ public import Observation
 public final class StateSlots<State: Codable & Sendable> {
     /// One state machine per slot, in slot order (0 = A, 1 = B, …).
     @ObservationIgnored private let slotMachines: [RestorableStateMachine<State>]
+    /// What a slot starts from when its saved part does not decode.
+    @ObservationIgnored private let initial: State
     /// Restored slots still encoded, by index; decoded by `machine(at:)`.
     @ObservationIgnored private var pendingSlots: [Int: Data] = [:]
     /// Set by `mirror(into:…)`: re-mirrors the newly active slot.
@@ -79,6 +81,7 @@ public final class StateSlots<State: Codable & Sendable> {
                 loading: loading
             )
         }
+        self.initial = initial
         activeIndex = 0
         self.loading = loading
     }
@@ -166,6 +169,10 @@ public final class StateSlots<State: Codable & Sendable> {
     /// keep their state; the active index is clamped to the slots there are.
     /// Slots saved encoded stay encoded until they are first used, except the
     /// active one.
+    ///
+    /// A file saved from a single `RestorableStateMachine` decodes as one
+    /// slot (see `PersistedSlots`), so it comes back as slot 0, active, with
+    /// its undo/redo history; the other slots keep their state.
     public func restore(from saved: PersistedSlots<State>) {
         slotDecodingError = nil
         pendingSlots = [:]
@@ -179,7 +186,9 @@ public final class StateSlots<State: Codable & Sendable> {
         }
         slotMachines[activeIndex].stopMirroring()
         activeIndex = min(max(saved.activeIndex, 0), count - 1)
-        onActivate?(active, activeIndex)
+        // Outside the optional call, which would skip decoding without a mirror.
+        let target = active
+        onActivate?(target, activeIndex)
     }
 
     private func decodeSlot(_ index: Int, from data: Data) {
@@ -189,12 +198,29 @@ public final class StateSlots<State: Codable & Sendable> {
             RestoreKitLog.history.error(
                 "Slot \(index, privacy: .public) (\(data.count, privacy: .public) bytes) does not decode; starting it fresh: \(error.restoreKitCode, privacy: .public) – \(String(describing: error), privacy: .private)"
             )
+            slotMachines[index].restore(from: PersistedHistory(current: initial, undoStack: [], redoStack: []))
             slotDecodingError = DeferredDecodingError(underlying: error, data: data)
         }
     }
 }
 
 /// What `StateSlots` persists: every slot's history and the active index.
+///
+/// ## One format with `PersistedHistory`
+///
+/// A slots file is a history file with more in it: the active slot's history
+/// is written exactly as `PersistedHistory` writes it, the other slots beside
+/// it. So the two read each other's files:
+///
+/// - A file with a single undo/redo history — any version of RestoreKit —
+///   decodes as one slot, the active one. An app that moves from
+///   `RestorableStateMachine` to `StateSlots` keeps its file and its history.
+/// - A slots file decodes as a `PersistedHistory`: the active slot. This also
+///   holds for RestoreKit 1.4 and earlier. Saving it as a history again
+///   writes that one slot; the others are gone then.
+///
+/// To bring several separate files together, load each as a
+/// `PersistedHistory` and pass them to `init(slots:activeIndex:loading:)`.
 ///
 /// With `LoadingStrategy.onDemand`, every slot but the active one is written
 /// as an encoded part, which decoding leaves as it is until the slot is used;
@@ -213,7 +239,9 @@ public struct PersistedSlots<State: Codable & Sendable>: Codable, Sendable {
     /// `.onDemand` if any slot was an encoded part, else `.eager`.
     public var loading: LoadingStrategy
 
+    /// - Precondition: `slots` is not empty.
     public init(slots: [PersistedHistory<State>], activeIndex: Int, loading: LoadingStrategy = .onDemand) {
+        precondition(!slots.isEmpty, "slots must not be empty")
         self.init(entries: slots.map(Entry.decoded), activeIndex: activeIndex, loading: loading)
     }
 
@@ -241,8 +269,9 @@ public struct PersistedSlots<State: Codable & Sendable>: Codable, Sendable {
         }
     }
 
+    /// Beside the keys of `PersistedHistory`, which hold the active slot.
     private enum CodingKeys: String, CodingKey {
-        case slots, activeIndex
+        case activeIndex, otherSlots
     }
 
     /// The key that marks a slot written as an encoded part.
@@ -250,35 +279,47 @@ public struct PersistedSlots<State: Codable & Sendable>: Codable, Sendable {
         case encodedSlot
     }
 
+    /// Decodes a slots file, or a file with a single `PersistedHistory` as
+    /// one slot. An active index out of range is clamped.
     public init(from decoder: any Decoder) throws {
+        let active = try PersistedHistory<State>(activeSlotFrom: decoder)
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        activeIndex = try container.decode(Int.self, forKey: .activeIndex)
-        var slots = try container.nestedUnkeyedContainer(forKey: .slots)
         var entries: [Entry] = []
-        while !slots.isAtEnd {
-            let slot = try slots.superDecoder()
-            let marker = try slot.container(keyedBy: EncodedSlotKey.self)
-            if let data = try marker.decodeIfPresent(Data.self, forKey: .encodedSlot) {
-                entries.append(.encoded(data))
-            } else {
-                entries.append(.decoded(try PersistedHistory(from: slot)))
+        if container.contains(.otherSlots) {
+            var slots = try container.nestedUnkeyedContainer(forKey: .otherSlots)
+            while !slots.isAtEnd {
+                let slot = try slots.superDecoder()
+                let marker = try slot.container(keyedBy: EncodedSlotKey.self)
+                if let data = try marker.decodeIfPresent(Data.self, forKey: .encodedSlot) {
+                    entries.append(.encoded(data))
+                } else {
+                    entries.append(.decoded(try PersistedHistory(from: slot)))
+                }
             }
         }
-        self.entries = entries
         loading = entries.contains { if case .encoded = $0 { true } else { false } } ? .onDemand : .eager
+        let savedIndex = try container.decodeIfPresent(Int.self, forKey: .activeIndex) ?? 0
+        activeIndex = min(max(savedIndex, 0), entries.count)
+        entries.insert(.decoded(active), at: activeIndex)
+        self.entries = entries
     }
 
     public func encode(to encoder: any Encoder) throws {
+        let activeIndex = min(max(activeIndex, 0), entries.count - 1)
+        // The active slot as a plain history, at the top level of the file.
+        try history(at: activeIndex).encode(to: encoder)
+
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(activeIndex, forKey: .activeIndex)
-        var slots = container.nestedUnkeyedContainer(forKey: .slots)
-        for (index, entry) in entries.enumerated() {
+        guard entries.count > 1 else { return }
+        var slots = container.nestedUnkeyedContainer(forKey: .otherSlots)
+        for (index, entry) in entries.enumerated() where index != activeIndex {
             switch entry {
             case .encoded(let data):
                 var marker = slots.nestedContainer(keyedBy: EncodedSlotKey.self)
                 try marker.encode(data, forKey: .encodedSlot)
             case .decoded(var history):
-                if loading == .onDemand, index != activeIndex {
+                if loading == .onDemand {
                     // Inside an encoded slot the kept states are plain: the
                     // whole slot is decoded on demand already.
                     history.loading = .eager

@@ -171,6 +171,33 @@ struct StateSlotsTests {
         #expect(slots.slotDecodingError?.data == garbage)
     }
 
+    @Test("a slot that does not decode drops the edits made before the restore")
+    func undecodableSlotAfterEdits() throws {
+        let slots = Self.abSlots(loading: .onDemand)
+        try slots.machine(at: 0).makeCheckpoint(named: "before the restore")
+        let active = PersistedHistory(current: Params(cutoff: 7), undoStack: [], redoStack: [])
+        slots.restore(
+            from: PersistedSlots(
+                entries: [.encoded(Data("{}".utf8)), .decoded(active)],
+                activeIndex: 1,
+                loading: .onDemand
+            )
+        )
+
+        let first = slots.machine(at: 0)
+        #expect(first.current == Params())
+        #expect(!first.canUndo)
+        #expect(first.checkpoints.isEmpty)
+        #expect(slots.slotDecodingError != nil)
+    }
+
+    @Test("restore decodes the active slot right away, also without a mirror")
+    func activeSlotDecodedOnRestore() {
+        let slots = StateSlots(initial: Params(), capacity: Self.capacity)
+        slots.restore(from: PersistedSlots(entries: [.encoded(Data("{}".utf8))], activeIndex: 0, loading: .onDemand))
+        #expect(slots.slotDecodingError != nil)
+    }
+
     @Test("each slot keeps its own checkpoints and settings")
     func checkpointsPerSlot() throws {
         let slots = StateSlots(initial: Params(), capacity: Self.capacity, checkpointLimit: 2)
