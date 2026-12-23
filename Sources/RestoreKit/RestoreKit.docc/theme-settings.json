@@ -1,0 +1,20 @@
+{
+  "theme": {
+    "color": {
+      "documentation-intro-fill": {
+        "light": "linear-gradient(90deg, color(display-p3 0.25 0.38 0.95), color(display-p3 0.38 0.59 0.98))",
+        "dark": "linear-gradient(90deg, color(display-p3 0.2 0.3 0.62), color(display-p3 0.07 0.08 0.24))"
+      },
+      "documentation-intro-title": "currentColor",
+      "documentation-intro-figure": {
+        "light": "#ffffff",
+        "dark": "#ffffff"
+      },
+      "documentation-intro-eyebrow": "currentColor",
+      "documentation-intro-accent": {
+        "light": "color(display-p3 1 1 1)",
+        "dark": "color(display-p3 0.86 0.89 0.98)"
+      }
+    }
+  }
+}

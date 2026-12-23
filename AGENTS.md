@@ -102,7 +102,9 @@ and test on every pull request to `main`.
 `.github/workflows/docs.yml` builds the DocC catalog with `xcodebuild docbuild` (documentation
 warnings fail it) on every pull request and deploys it to GitHub Pages from `main`:
 <https://codebycr.github.io/RestoreKit/documentation/restorekit/>. No `swift-docc-plugin`
-dependency — apps that depend on RestoreKit would have to resolve it.
+dependency — apps that depend on RestoreKit would have to resolve it. The header colour comes from
+`RestoreKit.docc/theme-settings.json` (blue, light and dark); the workflow copies it into the site
+after the transform, which would otherwise replace it with DocC's empty default.
 
 ## Style
 
