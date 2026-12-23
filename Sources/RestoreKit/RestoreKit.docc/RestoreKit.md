@@ -36,7 +36,7 @@ let controller = RestorableController(target: editor, fileURL: url)
 
 ### Essentials
 
-- <doc:ChoosingWhatYouNeed>
+- <doc:CommonUseCases>
 - <doc:SlotsCheckpointsAndSnapshots>
 - <doc:SyncAndMerging>
 

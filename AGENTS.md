@@ -80,6 +80,7 @@ swift test -c release --filter RestoreKitPerformanceTests   # performance (XCTes
 xcodebuild build -scheme RestoreKit -destination 'generic/platform=iOS'
 
 swiftlint lint --strict                 # rules in .swiftlint.yml
+python3 scripts/make_docc_figures.py    # redraws the DocC figures (light + ~dark); edit the script, not the SVGs
 scripts/swift-format.sh lint            # check formatting (.swift-format)
 scripts/swift-format.sh format          # apply formatting
 git config core.hooksPath .githooks     # once per clone: format staged files on commit
@@ -88,6 +89,11 @@ git config core.hooksPath .githooks     # once per clone: format staged files on
 CI (`.github/workflows/ci.yml`) runs lint, format check, macOS tests with a coverage summary, the
 performance suite, an iOS build, Linux builds and tests (Swift 6.0 and 6.2) and an Android build
 and test on every pull request to `main`.
+
+`.github/workflows/docs.yml` builds the DocC catalog with `xcodebuild docbuild` (documentation
+warnings fail it) on every pull request and deploys it to GitHub Pages from `main`:
+<https://codebycr.github.io/RestoreKit/documentation/restorekit/>. No `swift-docc-plugin`
+dependency — apps that depend on RestoreKit would have to resolve it.
 
 ## Style
 

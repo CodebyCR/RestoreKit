@@ -1,0 +1,86 @@
+name: Documentation
+
+# Builds the DocC catalog and publishes it to GitHub Pages:
+# https://codebycr.github.io/RestoreKit/documentation/restorekit/
+#
+# Built with xcodebuild docbuild, so the package needs no swift-docc-plugin
+# dependency (apps that depend on RestoreKit would resolve it too).
+# Pull requests only build, as a check; main also deploys.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build documentation
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build the DocC archive
+        run: |
+          xcodebuild docbuild \
+            -scheme RestoreKit \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath .build/docbuild \
+            OTHER_DOCC_FLAGS="--warnings-as-errors" | tee docbuild.log
+          test "${PIPESTATUS[0]}" -eq 0
+          if grep -q "warning:" docbuild.log; then
+            echo "::error::The documentation has warnings"
+            grep "warning:" docbuild.log
+            exit 1
+          fi
+
+      - name: Transform for static hosting
+        run: |
+          archive=$(find .build/docbuild -type d -name 'RestoreKit.doccarchive' | head -1)
+          xcrun docc process-archive transform-for-static-hosting "$archive" \
+            --output-path site \
+            --hosting-base-path RestoreKit
+          # The site root goes straight to the package's documentation.
+          cat > site/index.html <<'EOF'
+          <!DOCTYPE html>
+          <meta charset="utf-8">
+          <title>RestoreKit</title>
+          <meta http-equiv="refresh" content="0; url=documentation/restorekit/">
+          <link rel="canonical" href="documentation/restorekit/">
+          <a href="documentation/restorekit/">RestoreKit documentation</a>
+          EOF
+
+      - name: Upload the site
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}documentation/restorekit/
+
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

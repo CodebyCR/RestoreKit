@@ -72,7 +72,9 @@ The [wiki](https://github.com/CodebyCR/RestoreKit/wiki) has the details:
 | [Development](https://github.com/CodebyCR/RestoreKit/wiki/Development) | Lint, format, tests, CI, releasing |
 | [Open Questions](https://github.com/CodebyCR/RestoreKit/wiki/Open-Questions) | Known gaps |
 
-API reference and articles (DocC): [Swift Package Index](https://swiftpackageindex.com/CodebyCR/RestoreKit/documentation/restorekit),
+API reference and articles (DocC): **[codebycr.github.io/RestoreKit](https://codebycr.github.io/RestoreKit/documentation/restorekit/)**
+— start with [Common use cases](https://codebycr.github.io/RestoreKit/documentation/restorekit/commonusecases).
+Also on the [Swift Package Index](https://swiftpackageindex.com/CodebyCR/RestoreKit/documentation/restorekit),
 or **Product → Build Documentation** in Xcode.
 Coding agents: [`AGENTS.md`](AGENTS.md).
 
