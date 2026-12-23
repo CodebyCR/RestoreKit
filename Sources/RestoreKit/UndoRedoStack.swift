@@ -45,6 +45,8 @@ public struct UndoRedoStack<State: Sendable>: Sendable {
         self.storage = elements
     }
 
+    /// The number of entries.
+    /// `true` when the stack holds no entry.
     @inlinable public var isEmpty: Bool { storage.isEmpty }
     @inlinable public var count: Int { storage.count }
 
@@ -88,6 +90,7 @@ public struct UndoRedoStack<State: Sendable>: Sendable {
         }
     }
 
+    /// Removes every entry; the capacity stays.
     @inlinable
     public mutating func removeAll() {
         storage.removeAll()

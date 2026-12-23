@@ -2,6 +2,7 @@ public import Foundation
 
 // MARK: - Kept states (internal)
 
+/// Internal handling of checkpoints and snapshots, decoded or still encoded.
 extension RestorableStateMachine {
     /// Runs `body` on the decoded kept states, decoding them first if they
     /// are still the bytes from the file. If they do not decode, the error is
@@ -30,6 +31,7 @@ extension RestorableStateMachine {
         return body(&kept)
     }
 
+    /// Drops the oldest snapshots beyond `snapshotLimit`.
     internal func trimSnapshots(_ kept: inout KeptStates<State>) {
         let excess = kept.snapshots.count - snapshotLimit
         if excess > 0 {
@@ -37,11 +39,13 @@ extension RestorableStateMachine {
         }
     }
 
+    /// What a save writes: the kept states, without snapshots when the strategy does not persist them.
     @inlinable
     internal func keptStorageForPersistence() -> DeferredKeptStates<State> {
         persistsSnapshots ? keptStorage : keptStorageWithoutSnapshots()
     }
 
+    /// The kept states with the snapshots left out; still-encoded ones stay as they are.
     @usableFromInline
     internal func keptStorageWithoutSnapshots() -> DeferredKeptStates<State> {
         guard case .decoded(var kept) = keptStorage, !kept.snapshots.isEmpty else { return keptStorage }
@@ -66,6 +70,7 @@ extension RestorableStateMachine {
         }
     }
 
+    /// Trims restored snapshots to the current limit, decoding them first.
     @usableFromInline
     internal func trimRestoredSnapshots() {
         withKeptStates { trimSnapshots(&$0) }
@@ -81,6 +86,7 @@ extension RestorableStateMachine {
         }
     }
 
+    /// The checkpoint or snapshot with `id`, in the list at `keyPath`.
     internal func find<Element: Identifiable>(
         _ id: Element.ID,
         in keyPath: KeyPath<KeptStates<State>, [Element]>
@@ -91,6 +97,7 @@ extension RestorableStateMachine {
 
 // MARK: - Checkpoints
 
+/// Named states the user keeps, outside the undo timeline.
 extension RestorableStateMachine {
     /// The checkpoints, oldest first. Decodes them on first use after a
     /// restore with `LoadingStrategy.onDemand`.
@@ -152,6 +159,7 @@ extension RestorableStateMachine {
     }
 }
 
+/// Checkpoints compared by state.
 extension RestorableStateMachine where State: Equatable {
     /// The first checkpoint whose state equals `state`, e.g. `current` — to
     /// show "you are at *Original*".
@@ -179,6 +187,7 @@ extension RestorableStateMachine where State: Equatable {
 
 // MARK: - Snapshots
 
+/// Automatic states, kept by a `SnapshotStrategy`.
 extension RestorableStateMachine {
     /// The snapshots, oldest first; at most `snapshotStrategy.limit`.
     /// Decodes them on first use after a restore with

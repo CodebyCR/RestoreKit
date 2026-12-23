@@ -229,4 +229,89 @@ struct StateSlotsTests {
 
         #expect(two.activeIndex == 1)
     }
+
+    // MARK: - Live slots
+
+    @Test("a slot gets its machine on first use; the others stay without one")
+    func slotsBecomeLiveOnFirstUse() {
+        let slots = StateSlots(initial: Params(), count: 4, capacity: Self.capacity)
+        #expect((0..<4).allSatisfy { !slots.isLive($0) })
+
+        _ = slots.active
+        #expect(slots.isLive(0))
+        #expect(!slots.isLive(1))
+
+        let third = slots.machine(at: 2)
+        #expect(slots.isLive(2))
+        #expect(slots.machine(at: 2) === third)
+    }
+
+    @Test("a restore leaves slots nobody opened dormant, and saving passes them on")
+    func dormantSlotsStayDormant() throws {
+        let four = StateSlots(initial: Params(), count: 4, capacity: Self.capacity)
+        for index in 0..<4 { four.machine(at: index).set(\.cutoff, to: index * 100) }
+        four.activate(2)
+        let saved = try Self.roundTrip(four.persistedSlots())
+
+        let restored = StateSlots(initial: Params(), count: 4, capacity: Self.capacity)
+        restored.restore(from: saved)
+        #expect(restored.isLive(2))
+        #expect(!restored.isLive(0) && !restored.isLive(1) && !restored.isLive(3))
+
+        let resaved = try Self.roundTrip(restored.persistedSlots())
+        #expect(!restored.isLive(0))
+        for index in 0..<4 {
+            #expect(try resaved.history(at: index).current.cutoff == index * 100)
+        }
+    }
+
+    @Test("two windows: each edits its own slot at the same time")
+    func twoWindowsTwoSlots() {
+        let slots = StateSlots(initial: Params(), count: 3, capacity: Self.capacity)
+        let left = slots.machine(at: 0)
+        let right = slots.machine(at: 2)
+        left.set(\.cutoff, to: 100)
+        right.set(\.cutoff, to: 300)
+        left.undo()
+
+        #expect(left.current.cutoff == 1_000)
+        #expect(right.current.cutoff == 300)
+        #expect(!slots.isLive(1))
+    }
+
+    @Test("a restore keeps the machines windows hold, and fills them")
+    func restoreKeepsLiveMachines() throws {
+        let source = StateSlots(initial: Params(), capacity: Self.capacity)
+        source.machine(at: 1).set(\.cutoff, to: 42)
+        let saved = try Self.roundTrip(source.persistedSlots())
+
+        let slots = StateSlots(initial: Params(), capacity: Self.capacity)
+        let window = slots.machine(at: 1)
+        slots.restore(from: saved)
+
+        #expect(slots.machine(at: 1) === window)
+        #expect(window.current.cutoff == 42)
+    }
+
+    @Test("reset empties a slot without an undo step; a live slot keeps its machine")
+    func resetEmptiesSlot() throws {
+        let slots = StateSlots(initial: Params(), count: 3, capacity: Self.capacity, checkpointLimit: 1)
+        let game = slots.machine(at: 1)
+        game.set(\.cutoff, to: 5)
+        try game.makeCheckpoint(named: "before")
+        slots.reset(1)
+        #expect(slots.machine(at: 1) === game)
+        #expect(game.current == Params())
+        #expect(!game.canUndo)
+        #expect(game.checkpoints.isEmpty)
+
+        // A dormant slot forgets what was saved for it.
+        let source = StateSlots(initial: Params(), count: 3, capacity: Self.capacity)
+        source.machine(at: 2).set(\.cutoff, to: 9)
+        let restored = StateSlots(initial: Params(), count: 3, capacity: Self.capacity)
+        restored.restore(from: try Self.roundTrip(source.persistedSlots()))
+        restored.reset(2)
+        #expect(!restored.isLive(2))
+        #expect(restored.machine(at: 2).current == Params())
+    }
 }

@@ -34,6 +34,8 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
     /// Checkpoints and snapshots, decoded or not yet.
     @usableFromInline internal var keptStorage: DeferredKeptStates<State>
 
+    /// A history as `RestorableStateMachine.persistedHistory(savedAt:)` makes it; written by hand mostly in tests
+    /// and migrations.
     @inlinable
     public init(
         current: State,
@@ -53,6 +55,7 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
         )
     }
 
+    /// Memberwise, with kept states that may still be encoded.
     @inlinable
     internal init(
         current: State,
@@ -86,6 +89,7 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
         }
     }
 
+    /// The keys of a history in the file; a `PersistedSlots` file holds the active slot under the same keys.
     private enum CodingKeys: String, CodingKey {
         case current, undoStack, redoStack, savedAt, checkpoints, snapshots, keptStates
     }
@@ -107,6 +111,7 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
 
     // Written out for the kept states: the on-disk format is API, and files
     // from before them must keep decoding (AGENTS.md, rule 6).
+    /// Decodes the keys of a history: a history file, or the active slot at the top of a slots file.
     internal init(activeSlotFrom decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         current = try container.decode(State.self, forKey: .current)
@@ -127,6 +132,7 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
         }
     }
 
+    /// Writes the history, with its kept states plain (`.eager`) or as one encoded part (`.onDemand`).
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(current, forKey: .current)
@@ -160,6 +166,7 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
         }
     }
 
+    /// Writes checkpoints and snapshots as plain JSON, leaving out empty lists.
     private static func encodePlain(
         _ kept: KeptStates<State>,
         into container: inout KeyedEncodingContainer<CodingKeys>

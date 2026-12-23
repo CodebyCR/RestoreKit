@@ -94,6 +94,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
         get { keptStatesErrorStorage }
         set { keptStatesErrorStorage = newValue }
     }
+    /// Backing storage of `keptStatesError`.
     @usableFromInline internal var keptStatesErrorStorage: DeferredDecodingError?
 
     /// Creates a state machine whose history starts at `capacity.initial`
@@ -141,11 +142,14 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
         )
     }
 
+    /// Deprecated: use `init(initial:capacity:)`.
     @available(*, deprecated, renamed: "init(initial:capacity:)")
     public convenience init(initial: State, stackCapacity: Int) {
         self.init(initial: initial, capacity: .fixed(stackCapacity))
     }
 
+    /// Whether `redo()` would change the state.
+    /// Whether `undo()` would change the state.
     @inlinable public var canUndo: Bool { timeline.canUndo }
     @inlinable public var canRedo: Bool { timeline.canRedo }
 
@@ -210,6 +214,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
         onChange = nil
     }
 
+    /// Tells a mirror (`mirror(into:…)`) that the state or undo/redo availability changed.
     @usableFromInline
     internal func didChange() {
         onChange?()
@@ -224,6 +229,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     /// bound of what the history costs.
     @inlinable public var slotCount: Int { timeline.slotCount }
 
+    /// Deprecated: use `capacity`.
     @available(*, deprecated, renamed: "capacity")
     public var stackCapacity: Int { capacity }
 
@@ -242,6 +248,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
         return applied
     }
 
+    /// Deprecated: use `setCapacity(_:)`.
     @available(*, deprecated, renamed: "setCapacity(_:)")
     @discardableResult
     public func setStackCapacity(_ capacity: Int) -> Int {
@@ -347,6 +354,8 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
         timeline.current[keyPath: keyPath]
     }
 
+    /// Steps back to the state before the current one and returns it; `nil` when there is nothing to undo. Ends a
+    /// coalescing run.
     @inlinable
     @discardableResult
     public func undo() -> State? {
@@ -356,6 +365,8 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
         return timeline.current
     }
 
+    /// Steps forward to the state undone last and returns it; `nil` when there is nothing to redo. Ends a
+    /// coalescing run.
     @inlinable
     @discardableResult
     public func redo() -> State? {
@@ -422,6 +433,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     }
 }
 
+/// Changes that record no step when nothing changed.
 extension RestorableStateMachine where State: Equatable {
     /// `update(_:)` that records no step when `mutate` left the state as it was.
     @inlinable
@@ -435,6 +447,7 @@ extension RestorableStateMachine where State: Equatable {
     }
 }
 
+/// Key-path changes that record no step when the field already holds the value.
 extension RestorableStateMachine {
     /// `set(_:to:coalescing:)` that records no step when the field already
     /// holds `value`.

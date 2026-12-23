@@ -19,13 +19,14 @@ in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to 
 | `Checkpoint<State>` / `Snapshot<State>` / `KeptStates<State>` | states kept outside the timeline: named checkpoints (never dropped; `checkpointLimit`, default 1, refuses with `CheckpointError`) and automatic snapshots (oldest dropped) |
 | `SnapshotStrategy` | protocol: when a machine snapshots on its own and how many it keeps; `.never` (default), `.manual`, `.every(steps:)`, `.every(interval:)`, or the app's own type |
 | `LoadingStrategy` | closed set: `.onDemand` (default) keeps kept states and inactive slots as an encoded part of the same file, decoded on first use; `.eager` writes plain JSON |
-| `StateSlots<State>` | `@Observable` A/B slots, one machine each (own history, checkpoints, snapshots); inactive slots decoded on demand |
+| `StateSlots<State>` | `@Observable` slots (A/B, save games, one per window): a slot gets its machine on first use (`machine(at:)`), unopened slots hold only their saved part; `activeIndex` is the slot in focus; a `Restorable` itself |
 | `PersistedSlots<State>` | what `StateSlots` writes: the active slot in the shape of `PersistedHistory`, the others under `otherSlots`, so each type (and 1.4) decodes the other's files |
 | `AtomicJSONFileStore<State>` | actor; `.atomic` JSON writes; `load()` returns `.missing` / `.undecodable` / `.unreadable` |
 | `RestoreStrategy<State>` | turns a `LoadResult` into `.restore` / `.startFresh` / `.startFreshWithoutSaving` |
-| `Restorable` | `@MainActor` protocol a view model implements |
+| `Restorable` | `@MainActor` protocol a view model implements; `associatedtype Persisted: PersistedValue = PersistedHistory<State>`, inferred, so existing conformers name nothing |
+| `PersistedValue` | what a controller writes: `PersistedHistory` or `PersistedSlots` |
 | `StateMachineRestorable` | `Restorable` with defaults from a `stateMachine` property (restates `associatedtype State` so it is inferred) |
-| `RestorableController<Target>` | scene phase → save / restore |
+| `RestorableController<Target>` | scene phase → save / restore, for a single history and for slots; delegates to the internal `PersistenceCore` |
 | `RestorePhase` | mirrors `ScenePhase` without importing SwiftUI |
 | `RestoreKitLog` | unified-log loggers, subsystem `RestoreKit`; a stderr stand-in where `os` is missing |
 
@@ -42,8 +43,9 @@ in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to 
    No `try?` that swallows an error. Error domain/code are `.public`, descriptions and file names
    `.private`.
 5. **"Could not read" is not "nothing there".** A `.unreadable` file must never be overwritten by
-   the next save; that is what `.startFreshWithoutSaving` and `isSavingSuspended` exist for.
-6. **The on-disk format is API.** `PersistedHistory` is `Codable` and lives in users' files. A
+   the next save; that is what `.startFreshWithoutSaving` and `isSavingSuspended` exist for. The
+   controller gets this from `PersistenceCore`; don't duplicate its logic.
+6. **The on-disk format is API.** `PersistedHistory` and `PersistedSlots` are `Codable` and live in users' files. A
    change must keep decoding files written by earlier versions, or they land in `.undecodable` and
    the saved state is lost. Add a test that decodes the old shape.
 7. **Hot paths stay fast.** `HistoryRing`, `RestorableStateMachine` and `PersistedHistory.init`
@@ -101,6 +103,12 @@ Semantic versioning via git tags (`1.2.0`, …). A breaking change to public API
 format is a new major version. The Swift Package Index picks up new tags on its own.
 
 ## Documentation
+
+Every declaration, public or not, has a `///` doc comment. The DocC catalog
+(`Sources/RestoreKit/RestoreKit.docc`) holds the overview, *Choosing what you need* and *Slots,
+checkpoints and snapshots*; build it with `xcodebuild docbuild -scheme RestoreKit -destination
+'generic/platform=macOS'` (no warnings allowed: every symbol link must resolve). The Swift Package
+Index builds it too (`.spi.yml`).
 
 The README stays short and links to the wiki (`https://github.com/CodebyCR/RestoreKit/wiki`), which
 holds the details. When public API or behaviour changes, update the matching wiki page in the same

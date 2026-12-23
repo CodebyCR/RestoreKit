@@ -32,9 +32,13 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
         }
     }
 
+    /// The file this store reads and writes.
     private let fileURL: URL
+    /// Encodes the state for `save(_:)`.
     private let encoder: JSONEncoder
+    /// Decodes the file for `load()`.
     private let decoder: JSONDecoder
+    /// Whether `load()` sets a file that does not decode aside before the next save replaces it.
     private let keepsUndecodableCopy: Bool
 
     /// Where `load()` sets aside a file that does not decode: the store's
@@ -60,12 +64,15 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
         self.undecodableCopyURL = fileURL.appendingPathExtension("undecodable")
     }
 
+    /// The encoder a store uses unless it is given one: dates as ISO 8601, so a file stays readable by people and
+    /// by other platforms.
     public static func defaultEncoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         return encoder
     }
 
+    /// The decoder a store uses unless it is given one: dates as ISO 8601, matching `defaultEncoder()`.
     public static func defaultDecoder() -> JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -174,6 +181,8 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
         }
     }
 
+    /// Whether `error` means "there is no file" — the first launch — rather than a file that is there but could
+    /// not be read.
     private static func isMissingFile(_ error: any Error) -> Bool {
         switch error {
         case let error as CocoaError:

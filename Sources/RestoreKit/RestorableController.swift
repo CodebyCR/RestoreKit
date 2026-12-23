@@ -30,17 +30,22 @@ public import Observation
 /// concurrently writing to the same file — running several scenes against
 /// one `RestorableController`/file pair at once is out of scope for this
 /// type; see the package README for that open question.
+///
+/// The target may be a single history (`StateMachineRestorable`, or your
+/// own `Restorable`) or slots: `StateSlots` is a `Restorable` itself, and
+/// writes `PersistedSlots`. Both file shapes read each other, so an app can
+/// move from one to the other and keep its file.
 @MainActor
 @Observable
 public final class RestorableController<Target: Restorable> {
-    public private(set) var lastError: (any Error)?
+    /// The error of the last save or restore that failed; `nil` after one
+    /// that succeeded.
+    public var lastError: (any Error)? { core.lastError }
 
+    /// The object whose state is saved and restored.
     private let target: Target
-    private let store: AtomicJSONFileStore<PersistedHistory<Target.State>>
-    private let strategy: RestoreStrategy<PersistedHistory<Target.State>>
-    private let phasesThatTriggerSave: Set<RestorePhase>
-    private let phasesThatTriggerRestore: Set<RestorePhase>
-    private let waitsForRestoreBeforeSaving: Bool
+    /// The shared save/restore logic.
+    private let core: PersistenceCore<Target.Persisted>
 
     /// - Parameters:
     ///   - strategy: decides what a load does with what the store found;
@@ -61,38 +66,37 @@ public final class RestorableController<Target: Restorable> {
     public init(
         target: Target,
         fileURL: URL,
-        strategy: RestoreStrategy<PersistedHistory<Target.State>> = .setAndForget,
+        strategy: RestoreStrategy<Target.Persisted> = .setAndForget,
         phasesThatTriggerSave: Set<RestorePhase> = [.background, .inactive],
         phasesThatTriggerRestore: Set<RestorePhase> = [.active],
         waitsForRestoreBeforeSaving: Bool = false
     ) {
         self.target = target
-        self.store = AtomicJSONFileStore(fileURL: fileURL)
-        self.strategy = strategy
-        self.phasesThatTriggerSave = phasesThatTriggerSave
-        self.phasesThatTriggerRestore = phasesThatTriggerRestore
-        self.waitsForRestoreBeforeSaving = waitsForRestoreBeforeSaving
+        core = PersistenceCore(
+            fileURL: fileURL,
+            strategy: strategy,
+            phasesThatTriggerSave: phasesThatTriggerSave,
+            phasesThatTriggerRestore: phasesThatTriggerRestore,
+            waitsForRestoreBeforeSaving: waitsForRestoreBeforeSaving,
+            snapshot: { target.snapshotForPersistence() },
+            apply: { target.restore(from: $0) }
+        )
     }
 
     /// Reacts to a scene-phase change: saves when entering a phase listed
     /// in `phasesThatTriggerSave`, restores when entering one listed in
     /// `phasesThatTriggerRestore` (by default: returning to `.active`).
     public func handle(_ phase: RestorePhase) async {
-        if phasesThatTriggerRestore.contains(phase) {
-            await restoreIfAvailable()
-        }
-        if phasesThatTriggerSave.contains(phase) {
-            await save()
-        }
+        await core.handle(phase)
     }
 
     /// Set by `restoreIfAvailable()` when the saved file could not be read
     /// (`RestoreDecision.startFreshWithoutSaving`): `save()` then does
     /// nothing for the rest of the process, so the file is not overwritten.
-    public private(set) var isSavingSuspended = false
+    public var isSavingSuspended: Bool { core.isSavingSuspended }
 
     /// `true` once a `restoreIfAvailable()` has finished, whatever it decided.
-    public private(set) var hasRestored = false
+    public var hasRestored: Bool { core.hasRestored }
 
     /// Persists the target's current state right now — unless
     /// `isSavingSuspended`, or `waitsForRestoreBeforeSaving` and the first
@@ -100,22 +104,7 @@ public final class RestorableController<Target: Restorable> {
     /// `Controller`); a failed save is logged by the store and kept in
     /// `lastError`.
     public func save() async {
-        guard !isSavingSuspended else {
-            RestoreKitLog.controller.notice(
-                "Save skipped: saving is suspended because the saved file could not be read"
-            )
-            return
-        }
-        guard hasRestored || !waitsForRestoreBeforeSaving else {
-            RestoreKitLog.controller.debug("Save skipped: the launch restore has not finished yet")
-            return
-        }
-        do {
-            try await store.save(target.snapshotForPersistence())
-            lastError = nil
-        } catch {
-            lastError = error
-        }
+        await core.save()
     }
 
     /// Loads the last saved state, if any, and forwards it to the target,
@@ -130,28 +119,6 @@ public final class RestorableController<Target: Restorable> {
     ///
     /// Every outcome is logged (category `Controller`).
     public func restoreIfAvailable() async {
-        let result = await store.load()
-        switch strategy.decide(result) {
-        case .restore(let history):
-            target.restore(from: history)
-            lastError = nil
-            RestoreKitLog.controller.info("Restored the saved state")
-        case .startFresh:
-            lastError = result.failure
-            if let failure = result.failure {
-                RestoreKitLog.controller.error(
-                    "Saved state discarded, starting fresh: \(failure.restoreKitCode, privacy: .public)"
-                )
-            } else {
-                RestoreKitLog.controller.info("Nothing to restore, starting fresh")
-            }
-        case .startFreshWithoutSaving(let error):
-            isSavingSuspended = true
-            lastError = error
-            RestoreKitLog.controller.error(
-                "Saved file could not be read, starting fresh and suspending saves for this run: \(error.restoreKitCode, privacy: .public)"
-            )
-        }
-        hasRestored = true
+        await core.restoreIfAvailable()
     }
 }

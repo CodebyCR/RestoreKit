@@ -21,6 +21,8 @@ SwiftUI scene's background/foreground cycle. Any `Codable & Sendable` state work
 - **Set and forget**: first launch, a broken file, a file the OS won't hand over right now — every
   launch case is decided in one place, and a file that couldn't be *read* is never overwritten.
 - **Scene-phase driven**: saves on `.background`/`.inactive`, restores on `.active`.
+- **Checkpoints, snapshots and slots**: named states to return to, automatic safety points, and
+  several live states side by side — A/B, save games, one per window — in one file format.
 - **Fast**: hot paths are `@inlinable` and move values instead of copying them.
 
 ## Quick start
@@ -60,6 +62,7 @@ The [wiki](https://github.com/CodebyCR/RestoreKit/wiki) has the details:
 | [Getting Started](https://github.com/CodebyCR/RestoreKit/wiki/Getting-Started) | Installation, `Restorable`, wiring the controller |
 | [Architecture](https://github.com/CodebyCR/RestoreKit/wiki/Architecture) | The types and how they fit together |
 | [History Capacity](https://github.com/CodebyCR/RestoreKit/wiki/History-Capacity) | Start value, upper bound, sizing the history from your state's memory |
+| [Checkpoints and Slots](https://github.com/CodebyCR/RestoreKit/wiki/Checkpoints-and-Slots) | Checkpoints, snapshots, A/B slots, save slots |
 | [Restore Strategies](https://github.com/CodebyCR/RestoreKit/wiki/Restore-Strategies) | `.setAndForget`, the three decisions, writing your own |
 | [Restorable Controller](https://github.com/CodebyCR/RestoreKit/wiki/Restorable-Controller) | Scene phases, restore phases, the launch race |
 | [Performance](https://github.com/CodebyCR/RestoreKit/wiki/Performance) | `@inlinable` hot paths, ownership, the performance suite |
@@ -67,7 +70,8 @@ The [wiki](https://github.com/CodebyCR/RestoreKit/wiki) has the details:
 | [Development](https://github.com/CodebyCR/RestoreKit/wiki/Development) | Lint, format, tests, CI, releasing |
 | [Open Questions](https://github.com/CodebyCR/RestoreKit/wiki/Open-Questions) | Known gaps |
 
-API reference: [Swift Package Index](https://swiftpackageindex.com/CodebyCR/RestoreKit).
+API reference and articles (DocC): [Swift Package Index](https://swiftpackageindex.com/CodebyCR/RestoreKit/documentation/restorekit),
+or **Product → Build Documentation** in Xcode.
 Coding agents: [`AGENTS.md`](AGENTS.md).
 
 ## Contributing

@@ -67,15 +67,20 @@ internal struct HistoryRing<Element> {
         slotCount = capacity + 1
     }
 
+    /// Whether there is a state after the cursor.
+    /// Whether there is a state before the cursor.
+    /// The undo/redo steps the ring keeps beside the current state.
     @inlinable internal var capacity: Int { slotCount - 1 }
     @inlinable internal var canUndo: Bool { cursor > 0 }
     @inlinable internal var canRedo: Bool { cursor < count - 1 }
 
+    /// The storage index of logical position `logical`, counted from the oldest entry (`head`).
     @inlinable
     internal func physical(_ logical: Int) -> Int {
         (head + logical) % storage.count
     }
 
+    /// The state at the cursor.
     @inlinable
     internal var current: Element {
         get { storage[physical(cursor)] }
@@ -110,6 +115,7 @@ internal struct HistoryRing<Element> {
         count = cursor + 1
     }
 
+    /// Moves the cursor one step back; `false` when there is nothing to undo.
     @inlinable
     @discardableResult
     internal mutating func undo() -> Bool {
@@ -118,6 +124,7 @@ internal struct HistoryRing<Element> {
         return true
     }
 
+    /// Moves the cursor one step forward; `false` when there is nothing to redo.
     @inlinable
     @discardableResult
     internal mutating func redo() -> Bool {
