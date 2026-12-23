@@ -125,4 +125,8 @@ change (the wiki is its own git repository: `RestoreKit.wiki.git`).
 ## Skills
 
 `.claude/skills/` — `adopting-restorekit` (wiring the package into an app) and
-`restorekit-performance` (measuring, ownership rules for hot paths).
+`restorekit-performance` (measuring, ownership rules for hot paths, reference numbers).
+
+Keep them in step with the code, like the wiki: a change to public API, defaults or behaviour
+updates `adopting-restorekit` in the same change; a change to a hot path, the save path or the
+performance tests updates `restorekit-performance`, with new reference numbers at each release.

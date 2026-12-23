@@ -48,7 +48,7 @@ write. Wire it to the scene phase with a `RestorableController`; the full walkth
 ## Installation
 
 ```swift
-.package(url: "https://github.com/CodebyCR/RestoreKit", from: "1.4.0")
+.package(url: "https://github.com/CodebyCR/RestoreKit", from: "1.7.0")
 ```
 
 In Xcode: **File → Add Package Dependencies…** → `https://github.com/CodebyCR/RestoreKit`.
