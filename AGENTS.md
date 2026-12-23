@@ -7,7 +7,14 @@ Guidance for coding agents (Claude Code, Codex, Cursor, …) working in this rep
 
 An app-agnostic Swift package for Memento-style undo/redo with crash-safe persistence across a
 SwiftUI scene's background/foreground cycle. Any `Codable & Sendable` state works. User docs live
-in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to it.
+in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki) and in the DocC catalog, published at
+<https://codebycr.github.io/RestoreKit/documentation/restorekit/>; the README links to both.
+
+## Language
+
+Everything that appears on GitHub is written in **English**: issues (title, body, comments), pull
+requests, reviews, commit messages, release notes, the wiki and all documentation. That holds no
+matter which language the conversation with the maintainer is in.
 
 | Type | Role |
 |---|---|
@@ -113,8 +120,8 @@ format is a new major version. The Swift Package Index picks up new tags on its 
 ## Documentation
 
 Every declaration, public or not, has a `///` doc comment. The DocC catalog
-(`Sources/RestoreKit/RestoreKit.docc`) holds the overview, *Choosing what you need* and *Slots,
-checkpoints and snapshots*; build it with `xcodebuild docbuild -scheme RestoreKit -destination
+(`Sources/RestoreKit/RestoreKit.docc`) holds the overview, *Common use cases*, *Slots,
+checkpoints and snapshots* and *Several processes, several devices*; build it with `xcodebuild docbuild -scheme RestoreKit -destination
 'generic/platform=macOS'` (no warnings allowed: every symbol link must resolve). The Swift Package
 Index builds it too (`.spi.yml`).
 

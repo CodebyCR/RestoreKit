@@ -8,9 +8,8 @@
 ///
 /// Every operation is O(1): `undo`/`redo` move the cursor, `apply` overwrites
 /// the slot after it, and a full ring drops its oldest entry by moving `head`
-/// instead of shifting elements. It holds at most `capacity + 1` entries —
-/// `capacity` undo/redo steps plus the current state — the same bound the two
-/// stacks of `RestorableStateMachine` keep between them.
+/// instead of shifting elements. It holds at most `capacity + 1` entries:
+/// `capacity` undo and redo steps together, plus the current state.
 ///
 /// Slots past `count` (a redo branch cut off by `apply`) keep their old values
 /// until overwritten; they stay within the `capacity + 1` bound. Storage grows

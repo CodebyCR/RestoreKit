@@ -6,7 +6,7 @@
 
 ## How to contribute
 
-Issues and pull requests are welcome. Before opening a pull request:
+Issues and pull requests are welcome; please write them in English. Before opening a pull request:
 
 1. Enable the pre-commit hook once per clone, so staged Swift files are formatted
    with swift-format:
