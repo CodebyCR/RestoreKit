@@ -42,7 +42,9 @@ matter which language the conversation with the maintainer is in.
 ## Hard rules
 
 1. **App-agnostic.** No app types and no domain frameworks (PDFKit, …). Domain-shaped types appear
-   only as test fixtures (`Tests/RestoreKitTests/Fixtures/`).
+   only as test fixtures (`Tests/RestoreKitTests/Fixtures/`). Code, tests, docs, skills and the wiki
+   never name a specific app or repository that uses RestoreKit, nor anyone's paths or names:
+   examples speak of "an editor", "a game", "an audio plugin".
 2. **SwiftUI only behind `#if canImport(SwiftUI)`** — the core builds and tests without it
    (`RestorePhase` + the `ScenePhase.asRestorePhase` bridge).
 3. **Swift 6 language mode, strict concurrency.** No `@unchecked Sendable`, no
@@ -119,7 +121,13 @@ format is a new major version. The Swift Package Index picks up new tags on its 
 
 ## Documentation
 
-Every declaration, public or not, has a `///` doc comment. The DocC catalog
+Every declaration, public or not, has a `///` doc comment. A new public declaration (type, method,
+initializer, property, enum case) states the release it arrives in, as the last line of its doc
+comment: `/// - Since: 1.8.0` (the next version, decided by semantic versioning). A new parameter on
+an existing method says so in its `- Parameter` text ("since 1.8.0"). Declarations from before this
+rule have no `- Since:`; don't guess one.
+
+The DocC catalog
 (`Sources/RestoreKit/RestoreKit.docc`) holds the overview, *Common use cases*, *Slots,
 checkpoints and snapshots* and *Several processes, several devices*; build it with `xcodebuild docbuild -scheme RestoreKit -destination
 'generic/platform=macOS'` (no warnings allowed: every symbol link must resolve). The Swift Package

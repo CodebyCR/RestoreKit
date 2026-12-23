@@ -70,11 +70,11 @@ struct RestorableControllerTests {
         await RestorableController(target: firstModel, fileURL: fileURL).save()
 
         let replacement = PersistedHistory(
-            current: PDFPageArrangement.fixture("strategy"),
+            current: PageArrangement.fixture("strategy"),
             undoStack: [],
             redoStack: []
         )
-        let strategy = RestoreStrategy<PersistedHistory<PDFPageArrangement>> { result in
+        let strategy = RestoreStrategy<PersistedHistory<PageArrangement>> { result in
             guard case .loaded = result else { return .startFresh }
             return .restore(replacement)
         }

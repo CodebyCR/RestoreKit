@@ -67,7 +67,7 @@ struct SlotsPersistenceTests {
         model.stateMachine.apply(.fixture("b"))
         await RestorableController(target: model, fileURL: fileURL).save()
 
-        let slots = StateSlots(initial: PDFPageArrangement.empty, capacity: .fixed(10))
+        let slots = StateSlots(initial: PageArrangement.empty, capacity: .fixed(10))
         await RestorableController(target: slots, fileURL: fileURL).restoreIfAvailable()
 
         #expect(slots.activeIndex == 0)
@@ -80,7 +80,7 @@ struct SlotsPersistenceTests {
     @Test("a slots file restores into a single history as its active slot")
     func slotsFileIntoSingleHistory() async {
         let fileURL = temporaryFileURL()
-        let slots = StateSlots(initial: PDFPageArrangement.empty, capacity: .fixed(10))
+        let slots = StateSlots(initial: PageArrangement.empty, capacity: .fixed(10))
         slots.active.apply(.fixture("a"))
         slots.toggle()
         slots.active.apply(.fixture("b"))

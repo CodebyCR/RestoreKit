@@ -24,7 +24,7 @@ struct BenchmarkState: Codable, Sendable, Equatable {
             title: "Arrangement number \(index), long enough to live on the heap",
             tags: ["tag-\(index % 7)", "tag-\(index % 11)", "tag-\(index % 13)"],
             blocks: (0..<count).map { block in
-                Block(path: "/Documents/Scans/document-\(index)-\(block).pdf", start: block, end: block + 3)
+                Block(path: "/Documents/Scans/document-\(index)-\(block).document", start: block, end: block + 3)
             }
         )
     }
