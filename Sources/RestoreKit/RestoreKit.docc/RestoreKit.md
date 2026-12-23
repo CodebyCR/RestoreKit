@@ -10,8 +10,8 @@ there is never an inconsistent in-between. The same state comes back after the s
 app, with its undo history, because one controller writes it atomically when the scene leaves the
 foreground and reads it at the next launch.
 
-![Five use cases on the left, the type that covers each in the middle, one controller that
-delegates to a shared core and writes one JSON file on the right.](architecture.svg)
+![Use cases on the left, the type that covers each in the middle; one controller delegates to an
+internal core and writes one JSON file, on the device or in iCloud.](architecture.svg)
 
 Each use case has its own type in memory; all of them are saved through
 ``RestorableController``, with the same rules: atomic writes, a file that could not be read is never

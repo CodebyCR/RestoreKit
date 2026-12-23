@@ -7,7 +7,14 @@ Guidance for coding agents (Claude Code, Codex, Cursor, …) working in this rep
 
 An app-agnostic Swift package for Memento-style undo/redo with crash-safe persistence across a
 SwiftUI scene's background/foreground cycle. Any `Codable & Sendable` state works. User docs live
-in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to it.
+in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki) and in the DocC catalog, published at
+<https://codebycr.github.io/RestoreKit/documentation/restorekit/>; the README links to both.
+
+## Language
+
+Everything that appears on GitHub is written in **English**: issues (title, body, comments), pull
+requests, reviews, commit messages, release notes, the wiki and all documentation. That holds no
+matter which language the conversation with the maintainer is in.
 
 | Type | Role |
 |---|---|
@@ -35,7 +42,9 @@ in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to 
 ## Hard rules
 
 1. **App-agnostic.** No app types and no domain frameworks (PDFKit, …). Domain-shaped types appear
-   only as test fixtures (`Tests/RestoreKitTests/Fixtures/`).
+   only as test fixtures (`Tests/RestoreKitTests/Fixtures/`). Code, tests, docs, skills and the wiki
+   never name a specific app or repository that uses RestoreKit, nor anyone's paths or names:
+   examples speak of "an editor", "a game", "an audio plugin".
 2. **SwiftUI only behind `#if canImport(SwiftUI)`** — the core builds and tests without it
    (`RestorePhase` + the `ScenePhase.asRestorePhase` bridge).
 3. **Swift 6 language mode, strict concurrency.** No `@unchecked Sendable`, no
@@ -93,7 +102,9 @@ and test on every pull request to `main`.
 `.github/workflows/docs.yml` builds the DocC catalog with `xcodebuild docbuild` (documentation
 warnings fail it) on every pull request and deploys it to GitHub Pages from `main`:
 <https://codebycr.github.io/RestoreKit/documentation/restorekit/>. No `swift-docc-plugin`
-dependency — apps that depend on RestoreKit would have to resolve it.
+dependency — apps that depend on RestoreKit would have to resolve it. The header colour comes from
+`RestoreKit.docc/theme-settings.json` (blue, light and dark); the workflow copies it into the site
+after the transform, which would otherwise replace it with DocC's empty default.
 
 ## Style
 
@@ -112,9 +123,15 @@ format is a new major version. The Swift Package Index picks up new tags on its 
 
 ## Documentation
 
-Every declaration, public or not, has a `///` doc comment. The DocC catalog
-(`Sources/RestoreKit/RestoreKit.docc`) holds the overview, *Choosing what you need* and *Slots,
-checkpoints and snapshots*; build it with `xcodebuild docbuild -scheme RestoreKit -destination
+Every declaration, public or not, has a `///` doc comment. A new public declaration (type, method,
+initializer, property, enum case) states the release it arrives in, as the last line of its doc
+comment: `/// - Since: 1.8.0` (the next version, decided by semantic versioning). A new parameter on
+an existing method says so in its `- Parameter` text ("since 1.8.0"). Declarations from before this
+rule have no `- Since:`; don't guess one.
+
+The DocC catalog
+(`Sources/RestoreKit/RestoreKit.docc`) holds the overview, *Common use cases*, *Slots,
+checkpoints and snapshots* and *Several processes, several devices*; build it with `xcodebuild docbuild -scheme RestoreKit -destination
 'generic/platform=macOS'` (no warnings allowed: every symbol link must resolve). The Swift Package
 Index builds it too (`.spi.yml`).
 
@@ -125,4 +142,8 @@ change (the wiki is its own git repository: `RestoreKit.wiki.git`).
 ## Skills
 
 `.claude/skills/` — `adopting-restorekit` (wiring the package into an app) and
-`restorekit-performance` (measuring, ownership rules for hot paths).
+`restorekit-performance` (measuring, ownership rules for hot paths, reference numbers).
+
+Keep them in step with the code, like the wiki: a change to public API, defaults or behaviour
+updates `adopting-restorekit` in the same change; a change to a hot path, the save path or the
+performance tests updates `restorekit-performance`, with new reference numbers at each release.

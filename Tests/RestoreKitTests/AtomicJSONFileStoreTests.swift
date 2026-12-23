@@ -13,7 +13,7 @@ struct AtomicJSONFileStoreTests {
 
     @Test("load on a missing file reports .missing, not an error")
     func missingFileIsNotAnError() async {
-        let store = AtomicJSONFileStore<PDFPageArrangement>(fileURL: temporaryFileURL())
+        let store = AtomicJSONFileStore<PageArrangement>(fileURL: temporaryFileURL())
         switch await store.load() {
         case .missing:
             break // expected
@@ -24,8 +24,8 @@ struct AtomicJSONFileStoreTests {
 
     @Test("save then load round-trips the value")
     func saveThenLoadRoundTrips() async throws {
-        let store = AtomicJSONFileStore<PDFPageArrangement>(fileURL: temporaryFileURL())
-        let value = PDFPageArrangement.fixture("scan", pages: 4)
+        let store = AtomicJSONFileStore<PageArrangement>(fileURL: temporaryFileURL())
+        let value = PageArrangement.fixture("scan", pages: 4)
 
         try await store.save(value)
 
@@ -39,7 +39,7 @@ struct AtomicJSONFileStoreTests {
 
     @Test("a second save overwrites the first")
     func secondSaveOverwritesFirst() async throws {
-        let store = AtomicJSONFileStore<PDFPageArrangement>(fileURL: temporaryFileURL())
+        let store = AtomicJSONFileStore<PageArrangement>(fileURL: temporaryFileURL())
         try await store.save(.fixture("first"))
         try await store.save(.fixture("second"))
 
@@ -60,7 +60,7 @@ struct AtomicJSONFileStoreTests {
         )
         try Data("not valid json { ]".utf8).write(to: fileURL)
 
-        let store = AtomicJSONFileStore<PDFPageArrangement>(fileURL: fileURL)
+        let store = AtomicJSONFileStore<PageArrangement>(fileURL: fileURL)
         switch await store.load() {
         case .undecodable:
             break // expected
@@ -71,7 +71,7 @@ struct AtomicJSONFileStoreTests {
 
     @Test("delete removes a saved file and is a no-op when there is none")
     func deleteRemovesFile() async throws {
-        let store = AtomicJSONFileStore<PDFPageArrangement>(fileURL: temporaryFileURL())
+        let store = AtomicJSONFileStore<PageArrangement>(fileURL: temporaryFileURL())
         try await store.save(.fixture("to-delete"))
         try await store.delete()
 
@@ -89,7 +89,7 @@ struct AtomicJSONFileStoreTests {
     @Test("saving leaves only the state file behind, however often it runs")
     func saveLeavesNoTemporaryFiles() async throws {
         let fileURL = temporaryFileURL()
-        let store = AtomicJSONFileStore<PDFPageArrangement>(fileURL: fileURL)
+        let store = AtomicJSONFileStore<PageArrangement>(fileURL: fileURL)
         for pages in 1...3 {
             try await store.save(.fixture("scan", pages: pages))
         }
@@ -104,7 +104,7 @@ struct AtomicJSONFileStoreTests {
         // and overwrite the path on the next change.
         let fileURL = temporaryFileURL()
         try FileManager.default.createDirectory(at: fileURL, withIntermediateDirectories: true)
-        let store = AtomicJSONFileStore<PDFPageArrangement>(fileURL: fileURL)
+        let store = AtomicJSONFileStore<PageArrangement>(fileURL: fileURL)
 
         switch await store.load() {
         case .unreadable:
@@ -121,7 +121,7 @@ struct AtomicJSONFileStoreTests {
             at: fileURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        let store = AtomicJSONFileStore<PDFPageArrangement>(fileURL: fileURL)
+        let store = AtomicJSONFileStore<PageArrangement>(fileURL: fileURL)
 
         try Data("broken 1".utf8).write(to: fileURL)
         guard case .undecodable = await store.load() else {
@@ -154,7 +154,7 @@ struct AtomicJSONFileStoreTests {
             withIntermediateDirectories: true
         )
         try Data("broken".utf8).write(to: fileURL)
-        let store = AtomicJSONFileStore<PDFPageArrangement>(fileURL: fileURL, keepsUndecodableCopy: false)
+        let store = AtomicJSONFileStore<PageArrangement>(fileURL: fileURL, keepsUndecodableCopy: false)
 
         _ = await store.load()
 

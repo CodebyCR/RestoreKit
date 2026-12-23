@@ -52,6 +52,9 @@ jobs:
           xcrun docc process-archive transform-for-static-hosting "$archive" \
             --output-path site \
             --hosting-base-path RestoreKit
+          # The transform writes DocC's empty default theme over the catalog's
+          # theme-settings.json (the blue header); put it back.
+          cp "$archive/theme-settings.json" site/theme-settings.json
           # The site root goes straight to the package's documentation.
           cat > site/index.html <<'EOF'
           <!DOCTYPE html>

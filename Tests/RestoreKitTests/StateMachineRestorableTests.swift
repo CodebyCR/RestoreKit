@@ -6,7 +6,7 @@ import Testing
 @MainActor
 private final class DefaultEditor: StateMachineRestorable {
     let stateMachine = RestorableStateMachine(
-        initial: PDFPageArrangement.empty,
+        initial: PageArrangement.empty,
         capacity: HistoryCapacity(initial: 5, maximum: 10)
     )
 }

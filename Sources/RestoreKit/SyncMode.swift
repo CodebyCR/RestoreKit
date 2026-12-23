@@ -1,7 +1,7 @@
 /// Where a `RestorableController` keeps its file: on this device only, or in
 /// iCloud, shared by the user's devices.
 ///
-/// Not every app wants its state on every device. A document organizer may
+/// Not every app wants its state on every device. An editor may
 /// rather keep each device's own workspace (`.deviceOnly`); a game may want
 /// the save games to follow the player (`.iCloud`).
 ///

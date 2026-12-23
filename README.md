@@ -1,6 +1,6 @@
 # RestoreKit
 
-[![Platforms](https://img.shields.io/badge/platforms-iOS%2017%2B%20%7C%20iPadOS%2017%2B%20%7C%20macOS%2014%2B%20%7C%20visionOS%201%2B-blue?logo=apple)](https://swiftpackageindex.com/CodebyCR/RestoreKit)
+[![Platforms](https://img.shields.io/badge/platforms-iOS%2017%2B%20%7C%20iPadOS%2017%2B%20%7C%20macOS%2014%2B%20%7C%20visionOS%201%2B%20%7C%20Linux%20%7C%20Android-blue?logo=apple)](https://swiftpackageindex.com/CodebyCR/RestoreKit)
 <br>
 [![SwiftPM compatible](https://img.shields.io/badge/SwiftPM-compatible-brightgreen?logo=swift&logoColor=white)](#installation)
 [![Swift 6.0+](https://img.shields.io/badge/Swift-6.0%2B-F05138?logo=swift&logoColor=white)](https://swiftpackageindex.com/CodebyCR/RestoreKit)
@@ -8,16 +8,16 @@
 [![License](https://img.shields.io/github/license/CodebyCR/RestoreKit)](LICENSE)
 <br>
 [![CI](https://github.com/CodebyCR/RestoreKit/actions/workflows/ci.yml/badge.svg)](https://github.com/CodebyCR/RestoreKit/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-84%25-green)](https://github.com/CodebyCR/RestoreKit/wiki/Development)
+[![Coverage](https://img.shields.io/badge/coverage-89%25-green)](https://github.com/CodebyCR/RestoreKit/wiki/Development)
 [![SwiftLint](https://img.shields.io/badge/lint-SwiftLint-orange)](.swiftlint.yml)
 [![swift-format](https://img.shields.io/badge/format-swift--format-orange)](.swift-format)
 
 A small, app-agnostic Swift package for Memento-style undo/redo with crash-safe persistence across a
 SwiftUI scene's background/foreground cycle. Any `Codable & Sendable` state works.
 
-- **Undo/redo** on bounded stacks of whole state snapshots, with a start capacity and an upper
-  bound that the app can adjust at runtime.
-- **Undo/redo survives a restart**: current state and both stacks are written atomically as JSON.
+- **Undo/redo** over a bounded history of whole state snapshots (a ring buffer, O(1) per step), with
+  a start capacity and an upper bound that the app can adjust at runtime.
+- **Undo/redo survives a restart**: the current state and its history are written atomically as JSON.
 - **Set and forget**: first launch, a broken file, a file the OS won't hand over right now — every
   launch case is decided in one place, and a file that couldn't be *read* is never overwritten.
 - **Scene-phase driven**: saves on `.background`/`.inactive`, restores on `.active`.
@@ -48,7 +48,7 @@ write. Wire it to the scene phase with a `RestorableController`; the full walkth
 ## Installation
 
 ```swift
-.package(url: "https://github.com/CodebyCR/RestoreKit", from: "1.4.0")
+.package(url: "https://github.com/CodebyCR/RestoreKit", from: "1.7.0")
 ```
 
 In Xcode: **File → Add Package Dependencies…** → `https://github.com/CodebyCR/RestoreKit`.

@@ -19,7 +19,7 @@ change wins" for its whole state.
 
 ## Device only or iCloud
 
-Not every app wants its state on every device. A document organizer may rather keep each device's
+Not every app wants its state on every device. An editor may rather keep each device's
 own workspace; a game may want its save games to follow the player. ``SyncMode`` says which:
 
 ```swift

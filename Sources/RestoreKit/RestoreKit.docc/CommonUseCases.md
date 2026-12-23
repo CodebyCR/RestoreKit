@@ -14,7 +14,7 @@ internal core and writes one JSON file, on the device or in iCloud.](architectur
 
 | Use case | You need this when … | Example | Type |
 |---|---|---|---|
-| Undo and redo | users should take back and repeat their edits | rearranging pages in a PDF editor | ``RestorableStateMachine`` |
+| Undo and redo | users should take back and repeat their edits | rearranging pages in a document editor | ``RestorableStateMachine`` |
 | Coming back from the background | the system may end your app, and users should continue exactly where they were, history included | a game that reopens the running board, paused | ``RestorableController`` |
 | Checkpoint | users want to mark a state and return to it later, even after the history has moved on | "Before guessing" in a puzzle, "Original" before editing | ``RestorableStateMachine/makeCheckpoint(named:at:)`` |
 | Snapshot | safety points should appear on their own, without the user doing anything | an editor that keeps a state every 25 steps | ``SnapshotStrategy`` |
@@ -26,7 +26,7 @@ internal core and writes one JSON file, on the device or in iCloud.](architectur
 ## Undo and redo
 
 You need this when users should take back and repeat their edits. *Example: rearranging pages in a
-PDF organizer and taking the last move back.*
+document editor and taking the last move back.*
 
 ![A history of states with the cursor on the current one: undo steps to the left, one redo step to
 the right.](usecase-undo.svg)
@@ -111,7 +111,7 @@ Both are kept outside the undo timeline, per machine:
 
 ```swift
 let board = RestorableStateMachine(
-    initial: Sudoku(),
+    initial: Puzzle(),
     capacity: .fixed(200),
     checkpointLimit: 3,
     snapshotStrategy: .every(steps: 25, keep: 5)
@@ -227,7 +227,7 @@ You need this when the same file is written from two devices or two instances of
 
 Every save merges with the file slot by slot: each slot keeps its later change, so two devices
 working on different slots never undo each other's work. Whether the file goes to iCloud is your
-choice — a document organizer may rather keep each device's own workspace:
+choice — an editor may rather keep each device's own workspace:
 
 ```swift
 // Each device keeps its own state (the default).

@@ -7,12 +7,12 @@ import Testing
 /// launch's edge cases itself.
 @Suite("RestoreStrategy")
 struct RestoreStrategyTests {
-    private let strategy = RestoreStrategy<PDFPageArrangement>.setAndForget
+    private let strategy = RestoreStrategy<PageArrangement>.setAndForget
     private struct ReadFailure: Error {}
 
     @Test("what loaded is restored")
     func loadedIsRestored() {
-        let saved = PDFPageArrangement.fixture("scan", pages: 3)
+        let saved = PageArrangement.fixture("scan", pages: 3)
         guard case .restore(let state) = strategy.decide(.loaded(saved)) else {
             Issue.record("expected .restore")
             return
@@ -47,7 +47,7 @@ struct RestoreStrategyTests {
             .appendingPathComponent("RestoreKitTests-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("state.json")
         try FileManager.default.createDirectory(at: fileURL, withIntermediateDirectories: true)
-        let store = AtomicJSONFileStore<PDFPageArrangement>(fileURL: fileURL)
+        let store = AtomicJSONFileStore<PageArrangement>(fileURL: fileURL)
 
         guard case .startFreshWithoutSaving = await store.load(using: .setAndForget) else {
             Issue.record("expected .startFreshWithoutSaving")
