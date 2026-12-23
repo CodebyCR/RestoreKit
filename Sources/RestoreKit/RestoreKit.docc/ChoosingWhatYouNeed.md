@@ -13,7 +13,7 @@ Eight situations, each with the type that covers it and the code an app writes.
 | A/B comparison | two variants should exist side by side, each with its own history, and users switch quickly | two settings of an audio plugin, heard in turn | ``StateSlots`` with 2 slots |
 | Save games | you want several save games, one of which is played at a time | one game per difficulty, save slot 1–3 | ``StateSlots`` with n slots |
 | Several windows | several windows should be open at the same time, each on its own slot | a Mac or iPad app with save game 1 left and save game 2 right | ``StateSlots/machine(at:)`` per window |
-| Several devices or processes | the same file is written from two devices or two instances of the app | a file in iCloud, played on iPhone and iPad | not yet: see the note below |
+| Several devices or processes | the same file is written from two devices or two instances of the app | save games in iCloud, played on iPhone and iPad | ``SyncMode``, see <doc:SyncAndMerging> |
 
 ## Undo and redo
 
@@ -156,6 +156,6 @@ struct GameWindow: View {
 }
 ```
 
-> Note: Several windows of one process share one ``StateSlots`` and are covered. Two processes —
-> or two devices through iCloud — writing the same file are not yet: the last save of the whole
-> file wins. Merging per slot, where the later state of each slot wins, is planned.
+> Note: Several windows of one process share one ``StateSlots``. Two processes — or two devices
+> through iCloud — writing the same file merge slot by slot, the later change of each slot winning:
+> see <doc:SyncAndMerging>.

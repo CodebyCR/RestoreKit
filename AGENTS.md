@@ -26,7 +26,9 @@ in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to 
 | `Restorable` | `@MainActor` protocol a view model implements; `associatedtype Persisted: PersistedValue = PersistedHistory<State>`, inferred, so existing conformers name nothing |
 | `PersistedValue` | what a controller writes: `PersistedHistory` or `PersistedSlots` |
 | `StateMachineRestorable` | `Restorable` with defaults from a `stateMachine` property (restates `associatedtype State` so it is inferred) |
-| `RestorableController<Target>` | scene phase → save / restore, for a single history and for slots; delegates to the internal `PersistenceCore` |
+| `RestorableController<Target>` | scene phase → save / restore, for a single history and for slots; delegates to the internal `PersistenceCore`, which writes through the internal `PersistenceFiles` |
+| `SyncMode` | `.deviceOnly` (default) or `.iCloud(containerIdentifier:)`: the file in the iCloud container plus a copy at `fileURL`; falls back to device-only without iCloud |
+| `ChangeStamps` (internal) | per save, moves a slot's `changedAt` only if its content differs from what was last saved or restored (`Equatable` by value, else JSON without dates) |
 | `RestorePhase` | mirrors `ScenePhase` without importing SwiftUI |
 | `RestoreKitLog` | unified-log loggers, subsystem `RestoreKit`; a stderr stand-in where `os` is missing |
 

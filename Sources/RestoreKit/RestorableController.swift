@@ -26,10 +26,11 @@ public import Observation
 /// the save on `.inactive`/`.background` has to finish before the app is
 /// suspended — at a lower priority it could still be waiting when that happens.
 ///
-/// Note: this only ever persists the current state, not who else may be
-/// concurrently writing to the same file — running several scenes against
-/// one `RestorableController`/file pair at once is out of scope for this
-/// type; see the package README for that open question.
+/// Another process (the same Mac app opened twice) or another device
+/// (`SyncMode.iCloud`) may write the same file: each save merges with it slot
+/// by slot, the later change winning (`PersistedSlots.merged(with:)`). A
+/// single history counts as one slot. Several windows of one process share
+/// one `StateSlots` and one controller instead.
 ///
 /// The target may be a single history (`StateMachineRestorable`, or your
 /// own `Restorable`) or slots: `StateSlots` is a `Restorable` itself, and
@@ -48,6 +49,10 @@ public final class RestorableController<Target: Restorable> {
     private let core: PersistenceCore<Target.Persisted>
 
     /// - Parameters:
+    ///   - target: the object whose state is saved and restored; the
+    ///     controller keeps it.
+    ///   - fileURL: where the state is written, e.g. in Application Support;
+    ///     with `SyncMode.iCloud`, the copy on the device.
     ///   - strategy: decides what a load does with what the store found;
     ///     `.setAndForget` unless the app needs its own answer for a case.
     ///   - phasesThatTriggerSave: phases in which `handle(_:)` saves.
@@ -63,13 +68,17 @@ public final class RestorableController<Target: Restorable> {
     ///     writes the target's still-empty state over the saved file. Off by
     ///     default for compatibility: a controller that only ever saves would
     ///     otherwise never write anything.
+    ///   - sync: on this device only (the default), or in iCloud, shared by
+    ///     the user's devices — see `SyncMode`. Either way a save merges slot
+    ///     by slot with what another process or device wrote in between.
     public init(
         target: Target,
         fileURL: URL,
         strategy: RestoreStrategy<Target.Persisted> = .setAndForget,
         phasesThatTriggerSave: Set<RestorePhase> = [.background, .inactive],
         phasesThatTriggerRestore: Set<RestorePhase> = [.active],
-        waitsForRestoreBeforeSaving: Bool = false
+        waitsForRestoreBeforeSaving: Bool = false,
+        sync: SyncMode = .deviceOnly
     ) {
         self.target = target
         core = PersistenceCore(
@@ -78,6 +87,7 @@ public final class RestorableController<Target: Restorable> {
             phasesThatTriggerSave: phasesThatTriggerSave,
             phasesThatTriggerRestore: phasesThatTriggerRestore,
             waitsForRestoreBeforeSaving: waitsForRestoreBeforeSaving,
+            sync: sync,
             snapshot: { target.snapshotForPersistence() },
             apply: { target.restore(from: $0) }
         )

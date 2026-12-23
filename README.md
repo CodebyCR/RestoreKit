@@ -23,6 +23,8 @@ SwiftUI scene's background/foreground cycle. Any `Codable & Sendable` state work
 - **Scene-phase driven**: saves on `.background`/`.inactive`, restores on `.active`.
 - **Checkpoints, snapshots and slots**: named states to return to, automatic safety points, and
   several live states side by side — A/B, save games, one per window — in one file format.
+- **On the device or in iCloud**: saves merge slot by slot, so two processes or two devices keep
+  each other's slots; the later change of a slot wins.
 - **Fast**: hot paths are `@inlinable` and move values instead of copying them.
 
 ## Quick start
