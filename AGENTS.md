@@ -25,7 +25,11 @@ in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to 
 | `RestoreStrategy<State>` | turns a `LoadResult` into `.restore` / `.startFresh` / `.startFreshWithoutSaving` |
 | `Restorable` | `@MainActor` protocol a view model implements |
 | `StateMachineRestorable` | `Restorable` with defaults from a `stateMachine` property (restates `associatedtype State` so it is inferred) |
-| `RestorableController<Target>` | scene phase → save / restore |
+| `RestorableController<Target>` | scene phase → save / restore; delegates to the internal `PersistenceCore` |
+| `SaveSlots<Key, State>` | `@Observable` save games: the latest state per key, no history (no `HistoryRing`); `active: Key?` may name a key without a state |
+| `PersistedSaveSlots<Key, State>` | what `SaveSlots` writes: `slots` as `{key, state}` entries + `active`; a broken entry is dropped alone, logged, counted in `droppedSlotCount` |
+| `SlotsRestorable` | `@MainActor` protocol for slots, generic over the persisted type; `StateSlots` and `SaveSlots` conform |
+| `SlotsRestorableController<Target>` | `RestorableController` for slots; same `PersistenceCore`, so rules 4 and 5 hold for both |
 | `RestorePhase` | mirrors `ScenePhase` without importing SwiftUI |
 | `RestoreKitLog` | unified-log loggers, subsystem `RestoreKit`; a stderr stand-in where `os` is missing |
 
@@ -42,8 +46,9 @@ in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to 
    No `try?` that swallows an error. Error domain/code are `.public`, descriptions and file names
    `.private`.
 5. **"Could not read" is not "nothing there".** A `.unreadable` file must never be overwritten by
-   the next save; that is what `.startFreshWithoutSaving` and `isSavingSuspended` exist for.
-6. **The on-disk format is API.** `PersistedHistory` is `Codable` and lives in users' files. A
+   the next save; that is what `.startFreshWithoutSaving` and `isSavingSuspended` exist for. Both
+   controllers get this from `PersistenceCore`; don't duplicate its logic in a controller.
+6. **The on-disk format is API.** `PersistedHistory`, `PersistedSlots` and `PersistedSaveSlots` are `Codable` and live in users' files. A
    change must keep decoding files written by earlier versions, or they land in `.undecodable` and
    the saved state is lost. Add a test that decodes the old shape.
 7. **Hot paths stay fast.** `HistoryRing`, `RestorableStateMachine` and `PersistedHistory.init`
