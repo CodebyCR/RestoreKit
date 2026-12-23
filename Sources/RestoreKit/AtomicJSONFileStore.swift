@@ -40,17 +40,29 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
     private let decoder: JSONDecoder
     /// Whether `load()` sets a file that does not decode aside before the next save replaces it.
     private let keepsUndecodableCopy: Bool
+    /// Set for a file in an iCloud container: reads and writes also take in
+    /// iCloud's conflict versions of it (Apple platforms).
+    private let isUbiquitous: Bool
+    /// What was last read from or written to the file, with the file's
+    /// modification date then: `save(_:merging:)` merges with it instead of
+    /// reading the file again while nobody else wrote it.
+    private var lastKnown: (state: State, modified: Date)?
 
     /// Where `load()` sets aside a file that does not decode: the store's
     /// file name plus `.undecodable`. One slot — a later broken file replaces
     /// an earlier one — so it never takes more than one file's worth of space.
     nonisolated public let undecodableCopyURL: URL
 
-    /// - Parameter keepsUndecodableCopy: when `true` (the default), a file
-    ///   that does not decode is renamed to `undecodableCopyURL` before the
-    ///   next save can overwrite it — for a bug report, a support case or a
-    ///   later migration. A rename on the failure path only: nothing is read,
-    ///   scanned or cleaned up at launch.
+    /// - Parameters:
+    ///   - fileURL: the file to read and write; its directory is created on
+    ///     the first save.
+    ///   - encoder: encodes for `save(_:)`; `defaultEncoder()` writes dates as ISO 8601.
+    ///   - decoder: decodes for `load()`; it must read what `encoder` writes.
+    ///   - keepsUndecodableCopy: when `true` (the default), a file
+    ///     that does not decode is renamed to `undecodableCopyURL` before the
+    ///     next save can overwrite it — for a bug report, a support case or a
+    ///     later migration. A rename on the failure path only: nothing is read,
+    ///     scanned or cleaned up at launch.
     public init(
         fileURL: URL,
         encoder: JSONEncoder = AtomicJSONFileStore.defaultEncoder(),
@@ -62,6 +74,17 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
         self.decoder = decoder
         self.keepsUndecodableCopy = keepsUndecodableCopy
         self.undecodableCopyURL = fileURL.appendingPathExtension("undecodable")
+        self.isUbiquitous = false
+    }
+
+    /// A store for a file in an iCloud container (`isUbiquitous`), with the default coder.
+    internal init(ubiquitousFileURL fileURL: URL) {
+        self.fileURL = fileURL
+        self.encoder = Self.defaultEncoder()
+        self.decoder = Self.defaultDecoder()
+        self.keepsUndecodableCopy = true
+        self.undecodableCopyURL = fileURL.appendingPathExtension("undecodable")
+        self.isUbiquitous = true
     }
 
     /// The encoder a store uses unless it is given one: dates as ISO 8601, so a file stays readable by people and
@@ -192,5 +215,186 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
         default:
             false
         }
+    }
+
+    // MARK: - Merging saves
+
+    /// Writes `state` merged with what the file holds now, and returns what
+    /// was written. For files another process or device may write too: their
+    /// changes are kept where `merge` says so instead of being overwritten.
+    ///
+    /// Read, merge and write happen inside one coordinated write
+    /// (`NSFileCoordinator`, Apple platforms), so two processes saving at the
+    /// same moment do not both write over what the other just wrote. While the
+    /// file is unchanged since this store last read or wrote it, nothing is
+    /// read again: `state` is merged with that last value.
+    ///
+    /// A file that is there but cannot be read is not overwritten: the error
+    /// is thrown and nothing is written. One that does not decode is set
+    /// aside (`keepsUndecodableCopy`) and replaced by `state`. For a file in
+    /// iCloud, unresolved conflict versions are merged in too and marked
+    /// resolved once the result is written.
+    ///
+    /// - Parameter merge: `(mine, theirs)` → what to write.
+    internal func save(
+        _ state: State,
+        merging merge: @Sendable (_ mine: State, _ theirs: State) -> State
+    ) throws -> State {
+        do {
+            try FileManager.default.createDirectory(
+                at: fileURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            return try coordinated(writing: true) { url in
+                var result = state
+                if let theirs = try self.currentState(at: url) {
+                    result = merge(result, theirs)
+                }
+                let conflicts = self.conflictVersions(at: url)
+                for conflict in conflicts.states {
+                    result = merge(result, conflict)
+                }
+                try self.encoder.encode(result).write(to: url, options: .atomic)
+                self.remember(result, at: url)
+                self.resolve(conflicts, at: url)
+                return result
+            }
+        } catch {
+            RestoreKitLog.store.error(
+                "Saving \(self.fileURL.lastPathComponent, privacy: .private) failed: \(error.restoreKitCode, privacy: .public) – \(String(describing: error), privacy: .private)"
+            )
+            throw error
+        }
+    }
+
+    /// `load()` inside a coordinated read (which also waits for an iCloud
+    /// file to download), with iCloud's conflict versions merged in by `merge`.
+    /// Remembers what it read for `save(_:merging:)`.
+    internal func load(merging merge: @Sendable (_ mine: State, _ theirs: State) -> State) -> LoadResult {
+        let result: LoadResult
+        do {
+            result = try coordinated(writing: false) { url in
+                var result = self.load()
+                if case .loaded(var state) = result {
+                    for conflict in self.conflictVersions(at: url).states {
+                        state = merge(state, conflict)
+                    }
+                    self.remember(state, at: url)
+                    result = .loaded(state)
+                }
+                return result
+            }
+        } catch {
+            RestoreKitLog.store.error(
+                "Coordinating the read of \(self.fileURL.lastPathComponent, privacy: .private) failed: \(error.restoreKitCode, privacy: .public)"
+            )
+            return .unreadable(error)
+        }
+        return result
+    }
+
+    /// What the file holds before a merging save: the remembered value while
+    /// the file is unchanged, else the file read again. `nil` when there is
+    /// nothing to merge with (no file, or one set aside as undecodable).
+    private func currentState(at url: URL) throws -> State? {
+        if let lastKnown, Self.modificationDate(of: url) == lastKnown.modified {
+            return lastKnown.state
+        }
+        switch load() {
+        case .loaded(let state): return state
+        case .missing, .undecodable: return nil
+        case .unreadable(let error): throw error
+        }
+    }
+
+    /// Keeps `state` as what the file holds now, with its modification date.
+    private func remember(_ state: State, at url: URL) {
+        lastKnown = Self.modificationDate(of: url).map { (state, $0) }
+    }
+
+    /// The file's modification date, `nil` if there is no file.
+    private static func modificationDate(of url: URL) -> Date? {
+        do {
+            return try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+        } catch {
+            // No file yet, or not readable: either way nothing to compare with.
+            return nil
+        }
+    }
+
+    /// Runs `body` inside a coordinated read or write of the file on Apple
+    /// platforms; elsewhere directly.
+    private func coordinated<T>(writing: Bool, _ body: (URL) throws -> T) throws -> T {
+        #if canImport(Darwin)
+        var coordinationError: NSError?
+        var outcome: Result<T, any Error>?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        if writing {
+            coordinator.coordinate(writingItemAt: fileURL, options: .forMerging, error: &coordinationError) { url in
+                outcome = Result { try body(url) }
+            }
+        } else {
+            coordinator.coordinate(readingItemAt: fileURL, options: [], error: &coordinationError) { url in
+                outcome = Result { try body(url) }
+            }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let outcome else { throw CocoaError(.fileWriteUnknown) }
+        return try outcome.get()
+        #else
+        return try body(fileURL)
+        #endif
+    }
+
+    /// iCloud's unresolved conflict versions of the file that decode, and
+    /// whether every one did (only then are they all removed after a save).
+    private func conflictVersions(at url: URL) -> ConflictVersions {
+        #if canImport(Darwin)
+        guard isUbiquitous, let versions = NSFileVersion.unresolvedConflictVersionsOfItem(at: url), !versions.isEmpty
+        else { return ConflictVersions() }
+        var result = ConflictVersions(allDecoded: true)
+        for version in versions {
+            do {
+                result.states.append(try decoder.decode(State.self, from: Data(contentsOf: version.url)))
+            } catch {
+                result.allDecoded = false
+                RestoreKitLog.store.error(
+                    "An iCloud conflict version of \(self.fileURL.lastPathComponent, privacy: .private) does not read; left unresolved: \(error.restoreKitCode, privacy: .public)"
+                )
+            }
+        }
+        RestoreKitLog.store.notice(
+            "Merging \(result.states.count, privacy: .public) iCloud conflict version(s) of \(self.fileURL.lastPathComponent, privacy: .private)"
+        )
+        return result
+        #else
+        return ConflictVersions()
+        #endif
+    }
+
+    /// Marks the conflict versions merged into the file resolved and removes
+    /// them — only when every one of them was read, so none is lost.
+    private func resolve(_ conflicts: ConflictVersions, at url: URL) {
+        #if canImport(Darwin)
+        guard isUbiquitous, conflicts.allDecoded, !conflicts.states.isEmpty else { return }
+        do {
+            for version in NSFileVersion.unresolvedConflictVersionsOfItem(at: url) ?? [] {
+                version.isResolved = true
+            }
+            try NSFileVersion.removeOtherVersionsOfItem(at: url)
+        } catch {
+            RestoreKitLog.store.error(
+                "Resolving iCloud conflict versions failed; merged again next time: \(error.restoreKitCode, privacy: .public)"
+            )
+        }
+        #endif
+    }
+
+    /// iCloud conflict versions read for a merge.
+    private struct ConflictVersions {
+        /// The versions that decoded.
+        var states: [State] = []
+        /// Whether every version decoded.
+        var allDecoded = false
     }
 }

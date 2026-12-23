@@ -15,7 +15,8 @@ delegates to a shared core and writes one JSON file on the right.](architecture.
 
 Each use case has its own type in memory; all of them are saved through
 ``RestorableController``, with the same rules: atomic writes, a file that could not be read is never
-overwritten, and nothing is saved before the first restore.
+overwritten, nothing is saved before the first restore, and a save merges slot by slot with what
+another process or device wrote — on this device only, or through iCloud.
 
 ```swift
 import RestoreKit
@@ -35,8 +36,9 @@ let controller = RestorableController(target: editor, fileURL: url)
 
 ### Essentials
 
-- <doc:ChoosingWhatYouNeed>
+- <doc:CommonUseCases>
 - <doc:SlotsCheckpointsAndSnapshots>
+- <doc:SyncAndMerging>
 
 ### Undo and redo
 
@@ -69,6 +71,7 @@ let controller = RestorableController(target: editor, fileURL: url)
 - ``StateMachineRestorable``
 - ``PersistedValue``
 - ``RestorableController``
+- ``SyncMode``
 - ``RestorePhase``
 - ``RestoreStrategy``
 - ``RestoreDecision``

@@ -80,10 +80,11 @@ public final class StateSlots<State: Codable & Sendable> {
     public private(set) var slotDecodingError: DeferredDecodingError?
 
     /// - Parameters:
+    ///   - initial: the state every slot starts from until it is used or restored.
     ///   - count: number of slots, at least 1; 2 for A/B.
     ///   - capacity: the undo history of each slot's machine.
-    ///   - checkpointLimit, snapshotStrategy: for every slot's machine; see
-    ///     `RestorableStateMachine`.
+    ///   - checkpointLimit: for every slot's machine; see `RestorableStateMachine`.
+    ///   - snapshotStrategy: for every slot's machine; see `RestorableStateMachine`.
     ///   - loading: for the slots here and for every slot's machine.
     public init(
         initial: State,
@@ -205,10 +206,12 @@ public final class StateSlots<State: Codable & Sendable> {
             switch dormant[index] {
             case .decoded(let history):
                 return .decoded(history)
-            case .encoded(let data) where loading == .onDemand:
-                return .encoded(data)
-            case .encoded:
-                return .decoded(machine(at: index).persistedHistory())
+            case .encoded(let data, let changedAt) where loading == .onDemand:
+                return .encoded(data, changedAt: changedAt)
+            case .encoded(_, let changedAt):
+                var history = machine(at: index).persistedHistory()
+                history.changedAt = changedAt
+                return .decoded(history)
             case nil:
                 return .decoded(initialHistory())
             }
@@ -270,7 +273,7 @@ public final class StateSlots<State: Codable & Sendable> {
         switch entry {
         case .decoded(let history):
             machine.restore(from: history)
-        case .encoded(let data):
+        case .encoded(let data, _):
             do {
                 machine.restore(from: try DeferredCoding.decode(PersistedHistory<State>.self, from: data))
             } catch {
@@ -320,7 +323,17 @@ public struct PersistedSlots<State: Codable & Sendable>: Codable, Sendable {
         /// Decoded, ready to restore.
         case decoded(PersistedHistory<State>)
         /// Still the bytes from the file; decoded when the slot is first used.
-        case encoded(Data)
+        /// `changedAt` is written beside the bytes, so a merge can compare
+        /// slots without decoding them.
+        case encoded(Data, changedAt: Date? = nil)
+
+        /// When the slot last changed (`PersistedHistory.changedAt`).
+        @usableFromInline var changedAt: Date? {
+            switch self {
+            case .decoded(let history): history.changedAt
+            case .encoded(_, let changedAt): changedAt
+            }
+        }
     }
 
     /// The slot written at the top of the file, in the shape of a single history.
@@ -353,9 +366,12 @@ public struct PersistedSlots<State: Codable & Sendable>: Codable, Sendable {
         switch entries[index] {
         case .decoded(let history):
             return history
-        case .encoded(let data):
+        case .encoded(let data, let changedAt):
             do {
-                return try DeferredCoding.decode(PersistedHistory<State>.self, from: data)
+                var history = try DeferredCoding.decode(PersistedHistory<State>.self, from: data)
+                // The date beside the bytes is the one merges and saves update.
+                history.changedAt = changedAt
+                return history
             } catch {
                 throw DeferredDecodingError(underlying: error, data: data)
             }
@@ -368,10 +384,12 @@ public struct PersistedSlots<State: Codable & Sendable>: Codable, Sendable {
         case activeIndex, otherSlots
     }
 
-    /// The key that marks a slot written as an encoded part.
+    /// The keys of a slot written as an encoded part.
     private enum EncodedSlotKey: String, CodingKey {
         /// The bytes of a slot written as one encoded part.
         case encodedSlot
+        /// When it last changed, beside the bytes (RestoreKit 1.7 and later).
+        case changedAt
     }
 
     /// Decodes a slots file, or a file with a single `PersistedHistory` as
@@ -386,7 +404,8 @@ public struct PersistedSlots<State: Codable & Sendable>: Codable, Sendable {
                 let slot = try slots.superDecoder()
                 let marker = try slot.container(keyedBy: EncodedSlotKey.self)
                 if let data = try marker.decodeIfPresent(Data.self, forKey: .encodedSlot) {
-                    entries.append(.encoded(data))
+                    let changedAt = try ChangeTime.decode(forKey: .changedAt, in: marker)
+                    entries.append(.encoded(data, changedAt: changedAt))
                 } else {
                     entries.append(.decoded(try PersistedHistory(from: slot)))
                 }
@@ -411,9 +430,10 @@ public struct PersistedSlots<State: Codable & Sendable>: Codable, Sendable {
         var slots = container.nestedUnkeyedContainer(forKey: .otherSlots)
         for (index, entry) in entries.enumerated() where index != activeIndex {
             switch entry {
-            case .encoded(let data):
+            case .encoded(let data, let changedAt):
                 var marker = slots.nestedContainer(keyedBy: EncodedSlotKey.self)
                 try marker.encode(data, forKey: .encodedSlot)
+                try ChangeTime.encode(changedAt, forKey: .changedAt, in: &marker)
             case .decoded(var history):
                 if loading == .onDemand {
                     // Inside an encoded slot the kept states are plain: the
@@ -421,10 +441,52 @@ public struct PersistedSlots<State: Codable & Sendable>: Codable, Sendable {
                     history.loading = .eager
                     var marker = slots.nestedContainer(keyedBy: EncodedSlotKey.self)
                     try marker.encode(DeferredCoding.encode(history), forKey: .encodedSlot)
+                    try ChangeTime.encode(history.changedAt, forKey: .changedAt, in: &marker)
                 } else {
                     try slots.encode(history)
                 }
             }
         }
+    }
+}
+
+extension PersistedSlots {
+    /// When slot `index` last changed (`PersistedHistory.changedAt`), without
+    /// decoding a slot saved as an encoded part. `nil` if it never changed
+    /// through a controller, or was saved by RestoreKit 1.6 or earlier.
+    public func changedAt(at index: Int) -> Date? {
+        entries[index].changedAt
+    }
+
+    /// Slot by slot, the one that changed later (`changedAt(at:)`): what two
+    /// processes or devices that wrote the same file have together. `self`
+    /// wins a tie, and when neither slot has a date; a slot only one side has
+    /// is kept. The active index and loading strategy are `self`'s.
+    ///
+    /// Slots are compared, not merged inside: when both sides changed the
+    /// same slot, the later one wins whole.
+    public func merged(with other: PersistedSlots<State>) -> PersistedSlots<State> {
+        let merged = (0..<Swift.max(count, other.count)).map { index -> Entry in
+            guard index < other.count else { return entries[index] }
+            guard index < count else { return other.entries[index] }
+            let mine = entries[index].changedAt ?? .distantPast
+            let theirs = other.entries[index].changedAt ?? .distantPast
+            return theirs > mine ? other.entries[index] : entries[index]
+        }
+        return PersistedSlots(entries: merged, activeIndex: activeIndex, loading: loading)
+    }
+
+    /// The same slots with slot `index`'s `changedAt` replaced; an encoded
+    /// slot stays encoded.
+    internal func settingChangedAt(_ date: Date?, at index: Int) -> PersistedSlots<State> {
+        var copy = self
+        switch entries[index] {
+        case .decoded(var history):
+            history.changedAt = date
+            copy.entries[index] = .decoded(history)
+        case .encoded(let data, _):
+            copy.entries[index] = .encoded(data, changedAt: date)
+        }
+        return copy
     }
 }

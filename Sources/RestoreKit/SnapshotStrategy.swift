@@ -138,7 +138,11 @@ public struct IntervalSnapshots: SnapshotStrategy {
     /// The clock.
     private let now: @Sendable () -> Date
 
-    /// - Parameter now: the clock; replace it in tests.
+    /// - Parameters:
+    ///   - interval: seconds between two snapshots, at the least.
+    ///   - limit: how many snapshots are kept; the oldest is dropped beyond it.
+    ///   - persisted: whether snapshots are saved with the history.
+    ///   - now: the clock; replace it in tests.
     /// - Precondition: `interval > 0`, `limit >= 0`.
     public init(
         every interval: TimeInterval,

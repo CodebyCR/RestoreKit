@@ -26,7 +26,9 @@ in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki); the README links to 
 | `Restorable` | `@MainActor` protocol a view model implements; `associatedtype Persisted: PersistedValue = PersistedHistory<State>`, inferred, so existing conformers name nothing |
 | `PersistedValue` | what a controller writes: `PersistedHistory` or `PersistedSlots` |
 | `StateMachineRestorable` | `Restorable` with defaults from a `stateMachine` property (restates `associatedtype State` so it is inferred) |
-| `RestorableController<Target>` | scene phase → save / restore, for a single history and for slots; delegates to the internal `PersistenceCore` |
+| `RestorableController<Target>` | scene phase → save / restore, for a single history and for slots; delegates to the internal `PersistenceCore`, which writes through the internal `PersistenceFiles` |
+| `SyncMode` | `.deviceOnly` (default) or `.iCloud(containerIdentifier:)`: the file in the iCloud container plus a copy at `fileURL`; falls back to device-only without iCloud |
+| `ChangeStamps` (internal) | per save, moves a slot's `changedAt` only if its content differs from what was last saved or restored (`Equatable` by value, else JSON without dates) |
 | `RestorePhase` | mirrors `ScenePhase` without importing SwiftUI |
 | `RestoreKitLog` | unified-log loggers, subsystem `RestoreKit`; a stderr stand-in where `os` is missing |
 
@@ -78,6 +80,7 @@ swift test -c release --filter RestoreKitPerformanceTests   # performance (XCTes
 xcodebuild build -scheme RestoreKit -destination 'generic/platform=iOS'
 
 swiftlint lint --strict                 # rules in .swiftlint.yml
+python3 scripts/make_docc_figures.py    # redraws the DocC figures (light + ~dark); edit the script, not the SVGs
 scripts/swift-format.sh lint            # check formatting (.swift-format)
 scripts/swift-format.sh format          # apply formatting
 git config core.hooksPath .githooks     # once per clone: format staged files on commit
@@ -86,6 +89,11 @@ git config core.hooksPath .githooks     # once per clone: format staged files on
 CI (`.github/workflows/ci.yml`) runs lint, format check, macOS tests with a coverage summary, the
 performance suite, an iOS build, Linux builds and tests (Swift 6.0 and 6.2) and an Android build
 and test on every pull request to `main`.
+
+`.github/workflows/docs.yml` builds the DocC catalog with `xcodebuild docbuild` (documentation
+warnings fail it) on every pull request and deploys it to GitHub Pages from `main`:
+<https://codebycr.github.io/RestoreKit/documentation/restorekit/>. No `swift-docc-plugin`
+dependency — apps that depend on RestoreKit would have to resolve it.
 
 ## Style
 

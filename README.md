@@ -23,6 +23,8 @@ SwiftUI scene's background/foreground cycle. Any `Codable & Sendable` state work
 - **Scene-phase driven**: saves on `.background`/`.inactive`, restores on `.active`.
 - **Checkpoints, snapshots and slots**: named states to return to, automatic safety points, and
   several live states side by side — A/B, save games, one per window — in one file format.
+- **On the device or in iCloud**: saves merge slot by slot, so two processes or two devices keep
+  each other's slots; the later change of a slot wins.
 - **Fast**: hot paths are `@inlinable` and move values instead of copying them.
 
 ## Quick start
@@ -70,7 +72,9 @@ The [wiki](https://github.com/CodebyCR/RestoreKit/wiki) has the details:
 | [Development](https://github.com/CodebyCR/RestoreKit/wiki/Development) | Lint, format, tests, CI, releasing |
 | [Open Questions](https://github.com/CodebyCR/RestoreKit/wiki/Open-Questions) | Known gaps |
 
-API reference and articles (DocC): [Swift Package Index](https://swiftpackageindex.com/CodebyCR/RestoreKit/documentation/restorekit),
+API reference and articles (DocC): **[codebycr.github.io/RestoreKit](https://codebycr.github.io/RestoreKit/documentation/restorekit/)**
+— start with [Common use cases](https://codebycr.github.io/RestoreKit/documentation/restorekit/commonusecases).
+Also on the [Swift Package Index](https://swiftpackageindex.com/CodebyCR/RestoreKit/documentation/restorekit),
 or **Product → Build Documentation** in Xcode.
 Coding agents: [`AGENTS.md`](AGENTS.md).
 

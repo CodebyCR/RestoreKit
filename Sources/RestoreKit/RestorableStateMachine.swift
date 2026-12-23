@@ -102,6 +102,8 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     /// `setCapacity(_:)`.
     ///
     /// - Parameters:
+    ///   - initial: the current state to start from, with an empty history.
+    ///   - capacity: start value and upper bound of the undo history.
     ///   - checkpointLimit: see `checkpointLimit`.
     ///   - snapshotStrategy: see `snapshotStrategy`.
     ///   - loading: see `loading`.

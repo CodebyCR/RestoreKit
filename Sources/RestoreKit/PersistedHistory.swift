@@ -27,6 +27,16 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
     /// for cleanup policies (e.g. discarding very old, orphaned entries).
     public var savedAt: Date
 
+    /// When this history last changed, as far as a `RestorableController`
+    /// knows: it moves forward on a save only if the content differs from
+    /// what was saved or restored before. `nil` in files from RestoreKit 1.6
+    /// and earlier, and for a history never saved through a controller.
+    ///
+    /// Merging (`merged(with:)`, and a controller saving over a file another
+    /// process or device wrote) keeps the history with the later `changedAt`;
+    /// `nil` counts as older than any date.
+    public var changedAt: Date?
+
     /// How the kept states are written by `encode(to:)`. After decoding:
     /// `.onDemand` if the file held them as an encoded part, else `.eager`.
     public var loading: LoadingStrategy
@@ -42,6 +52,7 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
         undoStack: [State],
         redoStack: [State],
         savedAt: Date = Date(),
+        changedAt: Date? = nil,
         kept: KeptStates<State> = KeptStates(),
         loading: LoadingStrategy = .onDemand
     ) {
@@ -50,6 +61,7 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
             undoStack: undoStack,
             redoStack: redoStack,
             savedAt: savedAt,
+            changedAt: changedAt,
             keptStorage: .decoded(kept),
             loading: loading
         )
@@ -62,6 +74,7 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
         undoStack: [State],
         redoStack: [State],
         savedAt: Date,
+        changedAt: Date? = nil,
         keptStorage: DeferredKeptStates<State>,
         loading: LoadingStrategy
     ) {
@@ -69,6 +82,7 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
         self.undoStack = undoStack
         self.redoStack = redoStack
         self.savedAt = savedAt
+        self.changedAt = changedAt
         self.keptStorage = keptStorage
         self.loading = loading
     }
@@ -91,7 +105,7 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
 
     /// The keys of a history in the file; a `PersistedSlots` file holds the active slot under the same keys.
     private enum CodingKeys: String, CodingKey {
-        case current, undoStack, redoStack, savedAt, checkpoints, snapshots, keptStates
+        case current, undoStack, redoStack, savedAt, changedAt, checkpoints, snapshots, keptStates
     }
 
     /// The key `PersistedSlots` writes the slots beside the active one under.
@@ -118,6 +132,7 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
         undoStack = try container.decode([State].self, forKey: .undoStack)
         redoStack = try container.decode([State].self, forKey: .redoStack)
         savedAt = try container.decode(Date.self, forKey: .savedAt)
+        changedAt = try ChangeTime.decode(forKey: .changedAt, in: container)
         if let data = try container.decodeIfPresent(Data.self, forKey: .keptStates) {
             keptStorage = .encoded(data)
             loading = .onDemand
@@ -139,6 +154,7 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
         try container.encode(undoStack, forKey: .undoStack)
         try container.encode(redoStack, forKey: .redoStack)
         try container.encode(savedAt, forKey: .savedAt)
+        try ChangeTime.encode(changedAt, forKey: .changedAt, in: &container)
         switch (keptStorage, loading.kind) {
         case (.encoded(let data), .onDemand):
             // Never decoded since the launch: the same bytes go back.
@@ -177,5 +193,13 @@ public struct PersistedHistory<State: Codable & Sendable>: Codable, Sendable {
         if !kept.snapshots.isEmpty {
             try container.encode(kept.snapshots, forKey: .snapshots)
         }
+    }
+}
+
+extension PersistedHistory {
+    /// The later of the two by `changedAt` — `self` on a tie, or when
+    /// neither has one. A history without `changedAt` is older than any with.
+    public func merged(with other: PersistedHistory<State>) -> PersistedHistory<State> {
+        (other.changedAt ?? .distantPast) > (changedAt ?? .distantPast) ? other : self
     }
 }

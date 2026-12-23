@@ -10,7 +10,7 @@ import Observation
 /// there" (`isSavingSuspended`) — cannot hold for one and not the other.
 @MainActor
 @Observable
-final class PersistenceCore<Saved: Codable & Sendable> {
+final class PersistenceCore<Saved: PersistedValue> {
     /// The error of the last save or restore that failed; `nil` after one that succeeded.
     private(set) var lastError: (any Error)?
     /// Set after a file that could not be read: no save for the rest of the process.
@@ -18,8 +18,8 @@ final class PersistenceCore<Saved: Codable & Sendable> {
     /// `true` once a restore has finished, whatever it decided.
     private(set) var hasRestored = false
 
-    /// Reads and writes the file atomically.
-    @ObservationIgnored private let store: AtomicJSONFileStore<Saved>
+    /// Reads, merges and writes the file (with iCloud, both files), off the main actor.
+    @ObservationIgnored private let files: PersistenceFiles<Saved>
     /// Decides what a load does with what the store found.
     @ObservationIgnored private let strategy: RestoreStrategy<Saved>
     /// Phases in which `handle(_:)` saves.
@@ -41,10 +41,11 @@ final class PersistenceCore<Saved: Codable & Sendable> {
         phasesThatTriggerSave: Set<RestorePhase>,
         phasesThatTriggerRestore: Set<RestorePhase>,
         waitsForRestoreBeforeSaving: Bool,
+        sync: SyncMode,
         snapshot: @escaping () -> Saved,
         apply: @escaping (consuming Saved) -> Void
     ) {
-        store = AtomicJSONFileStore(fileURL: fileURL)
+        files = PersistenceFiles(fileURL: fileURL, sync: sync)
         self.strategy = strategy
         self.phasesThatTriggerSave = phasesThatTriggerSave
         self.phasesThatTriggerRestore = phasesThatTriggerRestore
@@ -77,7 +78,7 @@ final class PersistenceCore<Saved: Codable & Sendable> {
             return
         }
         do {
-            try await store.save(snapshot())
+            try await files.save(snapshot(), now: Date())
             lastError = nil
         } catch {
             lastError = error
@@ -86,8 +87,15 @@ final class PersistenceCore<Saved: Codable & Sendable> {
 
     /// Loads the file and acts on the strategy's decision; every outcome is logged.
     func restoreIfAvailable() async {
-        let result = await store.load()
-        switch strategy.decide(result) {
+        let result = await files.load()
+        let decision = strategy.decide(result)
+        // What the next save compares with, to tell which slots changed.
+        if case .restore(let saved) = decision {
+            await files.adoptBaseline(saved)
+        } else {
+            await files.adoptBaseline(snapshot())
+        }
+        switch decision {
         case .restore(let saved):
             apply(saved)
             lastError = nil
