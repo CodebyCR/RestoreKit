@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 420" font-family="-apple-system, Helvetica, Arial, sans-serif">
+<rect width="980" height="420" fill="#07130d"/>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e6f2ea"/></marker>
+</defs>
+<g font-size="12" fill="#9db3a6">
+<text x="20" y="26">Use case</text><text x="270" y="26">Type in memory</text><text x="540" y="26">Controller</text><text x="790" y="26">Persistence</text>
+</g>
+<g font-size="14" font-weight="600" fill="#e6f2ea" stroke="#9db3a6">
+<rect x="20" y="44" width="190" height="50" rx="5" fill="none"/>
+<rect x="20" y="110" width="190" height="50" rx="5" fill="none"/>
+<rect x="20" y="214" width="190" height="50" rx="5" fill="none"/>
+<rect x="20" y="280" width="190" height="50" rx="5" fill="none"/>
+<rect x="20" y="346" width="190" height="50" rx="5" fill="none"/>
+</g>
+<g font-size="14" font-weight="600" fill="#e6f2ea">
+<text x="36" y="74">Undo and redo</text>
+<text x="36" y="140">Checkpoints, snapshots</text>
+<text x="36" y="244">A/B comparison</text>
+<text x="36" y="310">Save games</text>
+<text x="36" y="376">Several windows</text>
+</g>
+<rect x="270" y="44" width="200" height="116" rx="5" fill="#0d2418" stroke="#e6f2ea"/>
+<text x="286" y="70" font-size="14" font-weight="600" fill="#e6f2ea">RestorableStateMachine</text>
+<text x="286" y="94" font-size="12" fill="#9db3a6">current state + history ring</text>
+<text x="286" y="114" font-size="12" fill="#9db3a6">checkpoints (named)</text>
+<text x="286" y="134" font-size="12" fill="#9db3a6">snapshots (automatic)</text>
+<rect x="270" y="214" width="200" height="182" rx="5" fill="#0d2418" stroke="#e6f2ea"/>
+<text x="286" y="240" font-size="14" font-weight="600" fill="#e6f2ea">StateSlots</text>
+<text x="286" y="264" font-size="12" fill="#9db3a6">one machine per live slot</text>
+<text x="286" y="284" font-size="12" fill="#9db3a6">unopened slots: saved data only</text>
+<text x="286" y="304" font-size="12" fill="#9db3a6">activeIndex: the slot in focus</text>
+<text x="286" y="324" font-size="12" fill="#9db3a6">machine(at:): any slot, e.g. per window</text>
+<path d="M370 214V166" stroke="#e6f2ea" stroke-dasharray="4 4" marker-end="url(#a)"/>
+<text x="378" y="196" font-size="11.5" fill="#9db3a6">per live slot</text>
+<g stroke="#9db3a6">
+<path d="M210 69H266" marker-end="url(#a)"/><path d="M210 135H266" marker-end="url(#a)"/>
+<path d="M210 239H266" marker-end="url(#a)"/><path d="M210 305H266" marker-end="url(#a)"/><path d="M210 371H266" marker-end="url(#a)"/>
+</g>
+<rect x="540" y="150" width="190" height="66" rx="5" fill="none" stroke="#e6f2ea"/>
+<text x="556" y="178" font-size="14" font-weight="600" fill="#e6f2ea">RestorableController</text>
+<text x="556" y="198" font-size="12" fill="#9db3a6">scene phase → save / restore</text>
+<g font-size="11.5" fill="#9db3a6">
+<path d="M470 102C505 102 505 170 536 172" fill="none" stroke="#e6f2ea" marker-end="url(#a)"/>
+<text x="478" y="92">PersistedHistory</text>
+<path d="M470 305C505 305 505 196 536 194" fill="none" stroke="#e6f2ea" marker-end="url(#a)"/>
+<text x="478" y="330">PersistedSlots</text>
+</g>
+<text x="540" y="250" font-size="11.5" fill="#9db3a6">One file format: a history is</text>
+<text x="540" y="266" font-size="11.5" fill="#9db3a6">slot 0, slots read as a history</text>
+<text x="540" y="282" font-size="11.5" fill="#9db3a6">are their active slot.</text>
+<rect x="790" y="150" width="170" height="66" rx="5" fill="#0d2418" stroke="#2bd38a" stroke-width="1.5"/>
+<text x="806" y="178" font-size="14" font-weight="600" fill="#e6f2ea">PersistenceCore</text>
+<text x="806" y="198" font-size="12" fill="#9db3a6">the rules, in one place</text>
+<path d="M730 183H786" stroke="#e6f2ea" marker-end="url(#a)"/>
+<rect x="790" y="250" width="170" height="50" rx="5" fill="none" stroke="#e6f2ea"/>
+<text x="806" y="280" font-size="14" font-weight="600" fill="#e6f2ea">AtomicJSONFileStore</text>
+<path d="M875 216V246" stroke="#e6f2ea" marker-end="url(#a)"/>
+<path d="M848 326h48l16 16v44h-64z" fill="#0d2418" stroke="#e6f2ea"/>
+<path d="M896 326v16h16" fill="none" stroke="#e6f2ea"/>
+<text x="860" y="370" font-size="12" fill="#e6f2ea">.json</text>
+<path d="M875 300V322" stroke="#e6f2ea" marker-end="url(#a)"/>
+<text x="884" y="316" font-size="11.5" fill="#9db3a6">atomic</text>
+<g font-size="11.5" fill="#9db3a6">
+<text x="790" y="56">· unreadable file: never overwritten</text>
+<text x="790" y="74">· no save before the first restore</text>
+<text x="790" y="92">· errors kept in lastError, logged</text>
+<text x="790" y="110">· a RestoreStrategy decides</text>
+</g>
+</svg>

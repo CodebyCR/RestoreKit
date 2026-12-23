@@ -24,14 +24,19 @@
 /// format is API, and every shape a strategy writes has to be readable by
 /// every later version of the package.
 public struct LoadingStrategy: Sendable, Hashable {
+    /// The two strategies there are; a closed set, see the type's documentation.
     @usableFromInline
     internal enum Kind: Sendable, Hashable {
+        /// Kept states and inactive slots as encoded parts, decoded on first use.
         case onDemand
+        /// Everything as plain JSON, decoded at launch.
         case eager
     }
 
+    /// Which strategy this is.
     @usableFromInline internal let kind: Kind
 
+    /// The strategy `kind`; apps use `.onDemand` and `.eager`.
     @inlinable internal init(_ kind: Kind) {
         self.kind = kind
     }

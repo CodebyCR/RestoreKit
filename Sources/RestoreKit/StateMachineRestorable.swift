@@ -27,6 +27,7 @@ public protocol StateMachineRestorable: Restorable {
     var stateMachine: RestorableStateMachine<State> { get }
 }
 
+/// Both `Restorable` requirements, from `stateMachine`.
 extension StateMachineRestorable {
     /// `stateMachine.persistedHistory()`.
     ///

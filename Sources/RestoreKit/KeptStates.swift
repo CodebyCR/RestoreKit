@@ -8,11 +8,16 @@ public import Foundation
 /// `RestorableStateMachine.checkpointLimit` is reached, making another one
 /// throws `CheckpointError.limitReached`.
 public struct Checkpoint<State: Codable & Sendable>: Codable, Sendable, Identifiable {
+    /// Identifies the checkpoint across launches; `returnTo(checkpoint:)` takes it.
     public let id: UUID
+    /// The name the user gave it, e.g. "Original".
     public var name: String
+    /// When it was made.
     public let createdAt: Date
+    /// The state it holds.
     public let state: State
 
+    /// A checkpoint holding `state`. Usually made by `RestorableStateMachine.makeCheckpoint(named:at:)`.
     @inlinable
     public init(id: UUID = UUID(), name: String, createdAt: Date = Date(), state: State) {
         self.id = id
@@ -22,6 +27,7 @@ public struct Checkpoint<State: Codable & Sendable>: Codable, Sendable, Identifi
     }
 }
 
+/// Checkpoints compare by id, name, date and state.
 extension Checkpoint: Equatable where State: Equatable {}
 
 /// A state recorded automatically by a `SnapshotStrategy`, or by
@@ -29,10 +35,15 @@ extension Checkpoint: Equatable where State: Equatable {}
 /// no name, and the oldest snapshot is dropped once the strategy's `limit` is
 /// reached — nobody chose to keep it.
 public struct Snapshot<State: Codable & Sendable>: Codable, Sendable, Identifiable {
+    /// Identifies the snapshot across launches; `returnTo(snapshot:)` takes it.
     public let id: UUID
+    /// When it was taken.
     public let takenAt: Date
+    /// The state it holds.
     public let state: State
 
+    /// A snapshot holding `state`. Usually taken by a `SnapshotStrategy` or
+    /// `RestorableStateMachine.takeSnapshot(at:)`.
     @inlinable
     public init(id: UUID = UUID(), takenAt: Date = Date(), state: State) {
         self.id = id
@@ -41,23 +52,29 @@ public struct Snapshot<State: Codable & Sendable>: Codable, Sendable, Identifiab
     }
 }
 
+/// Snapshots compare by id, date and state.
 extension Snapshot: Equatable where State: Equatable {}
 
 /// The states one history keeps outside its undo/redo timeline: the named
 /// checkpoints and the automatic snapshots, oldest first.
 public struct KeptStates<State: Codable & Sendable>: Codable, Sendable {
+    /// The named checkpoints, oldest first.
     public var checkpoints: [Checkpoint<State>]
+    /// The automatic snapshots, oldest first.
     public var snapshots: [Snapshot<State>]
 
+    /// Kept states made of `checkpoints` and `snapshots`.
     @inlinable
     public init(checkpoints: [Checkpoint<State>] = [], snapshots: [Snapshot<State>] = []) {
         self.checkpoints = checkpoints
         self.snapshots = snapshots
     }
 
+    /// `true` when there is neither a checkpoint nor a snapshot.
     @inlinable public var isEmpty: Bool { checkpoints.isEmpty && snapshots.isEmpty }
 }
 
+/// Kept states compare by their checkpoints and snapshots.
 extension KeptStates: Equatable where State: Equatable {}
 
 /// Why `RestorableStateMachine.makeCheckpoint(named:at:)` made no checkpoint.
@@ -87,9 +104,12 @@ public struct DeferredDecodingError: Error {
 /// back without decoding them at all.
 @usableFromInline
 internal enum DeferredKeptStates<State: Codable & Sendable>: Sendable {
+    /// Decoded, ready to use.
     case decoded(KeptStates<State>)
+    /// Still the bytes from the file; decoded on first use.
     case encoded(Data)
 
+    /// No checkpoints and no snapshots.
     @usableFromInline static var empty: Self { .decoded(KeptStates()) }
 
     /// The number of snapshots if decoded, else 0 — without copying them.
@@ -105,10 +125,12 @@ internal enum DeferredKeptStates<State: Codable & Sendable>: Sendable {
 /// and independent of the store's coder, so a part decodes the same way it
 /// was encoded wherever it ends up.
 internal enum DeferredCoding {
+    /// Encodes a part to keep encoded inside the file.
     static func encode(_ value: some Encodable) throws -> Data {
         try JSONEncoder().encode(value)
     }
 
+    /// Decodes a part that was kept encoded inside the file.
     static func decode<Value: Decodable>(_ type: Value.Type, from data: Data) throws -> Value {
         try JSONDecoder().decode(type, from: data)
     }

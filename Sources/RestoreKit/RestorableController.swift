@@ -31,8 +31,10 @@ public import Observation
 /// one `RestorableController`/file pair at once is out of scope for this
 /// type; see the package README for that open question.
 ///
-/// For `StateSlots` and `SaveSlots` use `SlotsRestorableController`: the
-/// same behaviour, from the same code.
+/// The target may be a single history (`StateMachineRestorable`, or your
+/// own `Restorable`) or slots: `StateSlots` is a `Restorable` itself, and
+/// writes `PersistedSlots`. Both file shapes read each other, so an app can
+/// move from one to the other and keep its file.
 @MainActor
 @Observable
 public final class RestorableController<Target: Restorable> {
@@ -40,8 +42,10 @@ public final class RestorableController<Target: Restorable> {
     /// that succeeded.
     public var lastError: (any Error)? { core.lastError }
 
+    /// The object whose state is saved and restored.
     private let target: Target
-    private let core: PersistenceCore<PersistedHistory<Target.State>>
+    /// The shared save/restore logic.
+    private let core: PersistenceCore<Target.Persisted>
 
     /// - Parameters:
     ///   - strategy: decides what a load does with what the store found;
@@ -62,7 +66,7 @@ public final class RestorableController<Target: Restorable> {
     public init(
         target: Target,
         fileURL: URL,
-        strategy: RestoreStrategy<PersistedHistory<Target.State>> = .setAndForget,
+        strategy: RestoreStrategy<Target.Persisted> = .setAndForget,
         phasesThatTriggerSave: Set<RestorePhase> = [.background, .inactive],
         phasesThatTriggerRestore: Set<RestorePhase> = [.active],
         waitsForRestoreBeforeSaving: Bool = false

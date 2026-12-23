@@ -1,29 +1,40 @@
 import Foundation
 import Observation
 
-/// What `RestorableController` and `SlotsRestorableController` share: when to
-/// save and restore, and the rules that keep a good file from being
-/// overwritten. The controllers only say what to write and where a loaded
-/// value goes.
+/// The save/restore logic behind `RestorableController`: when to save and
+/// restore, and the rules that keep a good file from being overwritten. The
+/// controller only says what to write and where a loaded value goes.
 ///
-/// One implementation for both, so a rule — above all "could not read is
-/// not nothing there" (`isSavingSuspended`) — cannot hold for one kind of
-/// target and not the other.
+/// Generic over what is written, so a single history and slots go through
+/// the same code, and a rule — above all "could not read is not nothing
+/// there" (`isSavingSuspended`) — cannot hold for one and not the other.
 @MainActor
 @Observable
 final class PersistenceCore<Saved: Codable & Sendable> {
+    /// The error of the last save or restore that failed; `nil` after one that succeeded.
     private(set) var lastError: (any Error)?
+    /// Set after a file that could not be read: no save for the rest of the process.
     private(set) var isSavingSuspended = false
+    /// `true` once a restore has finished, whatever it decided.
     private(set) var hasRestored = false
 
+    /// Reads and writes the file atomically.
     @ObservationIgnored private let store: AtomicJSONFileStore<Saved>
+    /// Decides what a load does with what the store found.
     @ObservationIgnored private let strategy: RestoreStrategy<Saved>
+    /// Phases in which `handle(_:)` saves.
     @ObservationIgnored private let phasesThatTriggerSave: Set<RestorePhase>
+    /// Phases in which `handle(_:)` restores.
     @ObservationIgnored private let phasesThatTriggerRestore: Set<RestorePhase>
+    /// Whether `save()` waits for the first restore.
     @ObservationIgnored private let waitsForRestoreBeforeSaving: Bool
+    /// Asks the target what to write.
     @ObservationIgnored private let snapshot: () -> Saved
+    /// Hands a restored value to the target.
     @ObservationIgnored private let apply: (consuming Saved) -> Void
 
+    /// Takes the controller's settings, and two closures in place of the target: what to write, and where a
+    /// loaded value goes.
     init(
         fileURL: URL,
         strategy: RestoreStrategy<Saved>,
@@ -42,6 +53,7 @@ final class PersistenceCore<Saved: Codable & Sendable> {
         self.apply = apply
     }
 
+    /// Restores and/or saves, as the phase sets say.
     func handle(_ phase: RestorePhase) async {
         if phasesThatTriggerRestore.contains(phase) {
             await restoreIfAvailable()
@@ -51,6 +63,8 @@ final class PersistenceCore<Saved: Codable & Sendable> {
         }
     }
 
+    /// Writes what `snapshot` returns, unless saving is suspended or the first restore has not finished while
+    /// `waitsForRestoreBeforeSaving`.
     func save() async {
         guard !isSavingSuspended else {
             RestoreKitLog.controller.notice(
@@ -70,6 +84,7 @@ final class PersistenceCore<Saved: Codable & Sendable> {
         }
     }
 
+    /// Loads the file and acts on the strategy's decision; every outcome is logged.
     func restoreIfAvailable() async {
         let result = await store.load()
         switch strategy.decide(result) {

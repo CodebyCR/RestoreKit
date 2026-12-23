@@ -28,8 +28,10 @@ public enum RestoreDecision<State: Sendable>: Sendable {
 /// answer for one case — a prompt before starting fresh, say — makes its own and keeps the
 /// rest.
 public struct RestoreStrategy<State: Codable & Sendable>: Sendable {
+    /// Turns what the store found into what to do.
     public let decide: @Sendable (AtomicJSONFileStore<State>.LoadResult) -> RestoreDecision<State>
 
+    /// A strategy that decides with `decide`. Start from `setAndForget.decide` and change only the case you need.
     public init(decide: @escaping @Sendable (AtomicJSONFileStore<State>.LoadResult) -> RestoreDecision<State>) {
         self.decide = decide
     }
@@ -50,6 +52,7 @@ public struct RestoreStrategy<State: Codable & Sendable>: Sendable {
     }
 }
 
+/// Loading through a strategy.
 extension AtomicJSONFileStore {
     /// `load()`, decided by `strategy` — the usual call at launch.
     public func load(using strategy: RestoreStrategy<State>) -> RestoreDecision<State> {
