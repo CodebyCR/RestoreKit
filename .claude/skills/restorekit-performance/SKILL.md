@@ -62,21 +62,21 @@ capacity. `testLaunchOnDemand` against `testLaunchEager` is what `.onDemand` loa
 The first two must stay at `testPersistedHistoryRoundTrip`'s level. If the default drifts towards the
 borrowed number, the `consuming` move through `Restorable.restore(from:)` was lost.
 
-### Known: the round trip copies since 1.5.0
+### Expected: the round trip copies since 1.5.0
 
 Until 1.4.0, `testPersistedHistoryRoundTrip` was ≈18 M. The undo stacks were arrays, so
-`persistedHistory()` handed them on with a retain. Since the ring buffer (6dd3727, 1.5.0):
+`persistedHistory()` and `restore(from:)` handed them over by copy-on-write without touching a
+single state. Since the ring buffer (6dd3727, 1.5.0) both directions copy every state, and the test
+sits at ≈713 M (≈436 M for `testRestoreWithinCapacity`). **That is expected, not a regression to
+chase** (#30, closed as not planned):
 
-- `persistedHistory()` builds `undoElements` / `redoElements` element by element.
-- `HistoryRing.init(current:undo:redo:capacity:)` appends to an array that has no spare capacity,
-  so it reallocates once.
-
-The test went to ≈700 M, about 35 k instructions per round trip of 200 states. That is a
-microsecond-scale cost per save, small next to JSON encoding (`testStoreSaveAndLoad`). It is the
-price of O(1) `apply` on a full ring. Don't "fix" it by giving up the ring. Cheap improvements:
-
-- `reserveCapacity` in the ring's init.
-- Copying contiguous ranges of `storage` instead of mapping index by index.
+- The cost is the per-element retain/release, not the copy loop. Copying contiguous ranges of
+  `storage` and `reserveCapacity` in the ring's init were tried and gained nothing (713 M → 729 M).
+- One round trip of a 200-step history is ≈70 k instructions; one save + load of it is ≈180 M
+  (`testStoreSaveAndLoad`), so ≈0.04 % of a real save.
+- The only way back to O(1) would be `PersistedHistory` holding the ring and computing
+  `undoStack`/`redoStack` on access: a change to a public type that makes every mutation of those
+  arrays O(n). Don't, and don't give up the ring: it is what makes `apply` on a full ring O(1).
 
 ## Adding a performance test
 
