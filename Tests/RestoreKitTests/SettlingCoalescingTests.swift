@@ -70,6 +70,12 @@ private struct Knob: Codable, Sendable, Equatable {
     var value = 0
 }
 
+/// A mouse button or finger that a test presses and lets go.
+@MainActor
+private final class Hand {
+    var isDown = true
+}
+
 @MainActor
 @Suite("Coalescing that ends when changes settle")
 struct SettlingCoalescingTests {
@@ -111,12 +117,12 @@ struct SettlingCoalescingTests {
 
     @Test("a held run stays open and ends once it is let go")
     func heldRunStaysOpen() async {
-        var held = true
-        turn(to: 1) { held }
+        let hand = Hand()
+        turn(to: 1) { hand.isDown }
         await pass(delay)
         await pass(delay)
-        turn(to: 2) { held }
-        held = false
+        turn(to: 2) { hand.isDown }
+        hand.isDown = false
         await pass(delay)
         turn(to: 3)
         #expect(machine.undo() == Knob(value: 2))

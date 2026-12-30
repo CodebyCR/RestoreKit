@@ -28,7 +28,7 @@ matter which language the conversation with the maintainer is in.
 | `LoadingStrategy` | closed set: `.onDemand` (default) keeps kept states and inactive slots as an encoded part of the same file, decoded on first use; `.eager` writes plain JSON |
 | `StateSlots<State>` | `@Observable` slots (A/B, save games, one per window): a slot gets its machine on first use (`machine(at:)`), unopened slots hold only their saved part; `activeIndex` is the slot in focus; a `Restorable` itself |
 | `PersistedSlots<State>` | what `StateSlots` writes: the active slot in the shape of `PersistedHistory`, the others under `otherSlots`, so each type (and 1.4) decodes the other's files |
-| `AtomicJSONFileStore<State>` | actor; `.atomic` JSON writes; `load()` returns `.missing` / `.undecodable` / `.unreadable` |
+| `AtomicJSONFileStore<State>` | actor; `.atomic` JSON writes; `load()` returns `.missing` / `.undecodable` / `.unreadable`; `update(ifMissing:)` changes a file several processes write, under `NSFileCoordinator` (`flock` elsewhere), `FileBusyError` after the time limit |
 | `RestoreStrategy<State>` | turns a `LoadResult` into `.restore` / `.startFresh` / `.startFreshWithoutSaving` |
 | `Restorable` | `@MainActor` protocol a view model implements; `associatedtype Persisted: PersistedValue = PersistedHistory<State>`, inferred, so existing conformers name nothing |
 | `PersistedValue` | what a controller writes: `PersistedHistory` or `PersistedSlots` |
