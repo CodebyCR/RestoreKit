@@ -1,11 +1,11 @@
 name: Documentation
 
-# Builds the DocC catalog and publishes it to GitHub Pages:
-# https://codebycr.github.io/RestoreKit/documentation/restorekit/
+# Checks that the DocC catalog builds without warnings. The Swift Package Index
+# publishes the documentation of each release (see .spi.yml):
+# https://swiftpackageindex.com/CodebyCR/RestoreKit/documentation
 #
 # Built with xcodebuild docbuild, so the package needs no swift-docc-plugin
 # dependency (apps that depend on RestoreKit would resolve it too).
-# Pull requests only build, as a check; main also deploys.
 
 on:
   push:
@@ -45,45 +45,3 @@ jobs:
             grep "warning:" docbuild.log
             exit 1
           fi
-
-      - name: Transform for static hosting
-        run: |
-          archive=$(find .build/docbuild -type d -name 'RestoreKit.doccarchive' | head -1)
-          xcrun docc process-archive transform-for-static-hosting "$archive" \
-            --output-path site \
-            --hosting-base-path RestoreKit
-          # The transform writes DocC's empty default theme over the catalog's
-          # theme-settings.json (the blue header); put it back.
-          cp "$archive/theme-settings.json" site/theme-settings.json
-          # The site root goes straight to the package's documentation.
-          cat > site/index.html <<'EOF'
-          <!DOCTYPE html>
-          <meta charset="utf-8">
-          <title>RestoreKit</title>
-          <meta http-equiv="refresh" content="0; url=documentation/restorekit/">
-          <link rel="canonical" href="documentation/restorekit/">
-          <a href="documentation/restorekit/">RestoreKit documentation</a>
-          EOF
-
-      - name: Upload the site
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-
-  deploy:
-    name: Deploy to GitHub Pages
-    if: github.event_name != 'pull_request'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}documentation/restorekit/
-
-    steps:
-      - name: Deploy
-        id: deployment
-        uses: actions/deploy-pages@v4

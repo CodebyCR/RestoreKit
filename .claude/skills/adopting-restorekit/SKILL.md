@@ -10,7 +10,7 @@ edge case in one place: first launch, a broken file, and a file that can't be re
 1.7.0 every save merges with the file slot by slot, so other processes and devices don't overwrite
 each other's slots.
 
-Documentation: https://codebycr.github.io/RestoreKit/documentation/restorekit/. The page *Common use
+Documentation: https://swiftpackageindex.com/CodebyCR/RestoreKit/documentation. The page *Common use
 cases* has a picture and code for each case below.
 
 ## 1. Add the package
