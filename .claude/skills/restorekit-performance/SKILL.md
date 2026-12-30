@@ -34,30 +34,31 @@ To find which commit changed a number, measure tags or commits in worktrees unde
 `git worktree add --detach <dir> <tag>`, then
 `swift test -c release --filter <test>` in each. Remove the worktrees afterwards.
 
-## Reference (1.7.0, Apple Silicon, Swift 6.4, release)
+## Reference (1.8.0, Apple Silicon, Swift 6.4, release)
 
 | Test | What it measures | Time | Instructions |
 |---|---|---|---|
-| `testApplyUndoRedo` | apply / undo / redo | ≈1 ms | ≈31 M |
-| `testApplyBeyondCapacity` | apply on a full ring, capacity 10 | ≈5 ms | ≈109 M |
-| `testApplyBeyondLargeCapacity` | the same at capacity 10 000 | ≈5 ms | ≈109 M |
+| `testApplyUndoRedo` | apply / undo / redo | ≈1 ms | ≈32 M |
+| `testApplyBeyondCapacity` | apply on a full ring, capacity 10 | ≈5 ms | ≈110 M |
+| `testApplyBeyondLargeCapacity` | the same at capacity 10 000 | ≈5 ms | ≈110 M |
 | `testRestoreWithinCapacity` | `restore(from:)` of a history that fits | ≈23 ms | ≈436 M |
-| `testPersistedHistoryRoundTrip` | `persistedHistory()` + `restore(from:)`, 20 000× | ≈37 ms | ≈713 M |
-| `testStoreSaveAndLoad` | encode + atomic write + read + decode | ≈75 ms | ≈1.83 G |
-| `testLaunchEager` | decode + restore, 50 checkpoints decoded | ≈70 ms | ≈1.76 G |
-| `testLaunchOnDemand` | the same, checkpoints left encoded | ≈22 ms | ≈563 M |
-| `testControllerSave` | 10 controller saves of 4 live slots: snapshot, change stamps, merge, write | ≈44 ms | ≈909 M |
+| `testPersistedHistoryRoundTrip` | `persistedHistory()` + `restore(from:)`, 20 000× | ≈38 ms | ≈718 M |
+| `testStoreSaveAndLoad` | encode + atomic write + read + decode | ≈79 ms | ≈1.85 G |
+| `testLaunchEager` | decode + restore, 50 checkpoints decoded | ≈75 ms | ≈1.76 G |
+| `testLaunchOnDemand` | the same, checkpoints left encoded | ≈23 ms | ≈570 M |
+| `testControllerSave` | 10 controller saves of 4 live slots: snapshot, change stamps, merge, write | ≈46 ms | ≈920 M |
 
 The two `testApplyBeyond…` tests must stay equal: the ring drops its oldest entry in O(1) at any
-capacity. `testLaunchOnDemand` against `testLaunchEager` is what `.onDemand` loading saves.
+capacity. Since 1.8.0 `apply`, `undo` and `redo` also check for a waiting settling run
+(`hasSettlingRun`), ≈3.5 % in `testApplyUndoRedo` without a measurable change in time. `testLaunchOnDemand` against `testLaunchEager` is what `.onDemand` loading saves.
 
 `StateMachineRestorablePerformanceTests` runs the round-trip workload through `Restorable`:
 
 | Test | Instructions |
 |---|---|
-| `testDefaultRoundTrip` / `…ThroughGeneric` (`StateMachineRestorable`) | ≈713 M |
-| `testHandWrittenConsumingRoundTrip` | ≈713 M |
-| `testHandWrittenRoundTrip` / `…ThroughGeneric` (borrowed parameter) | ≈952 M |
+| `testDefaultRoundTrip` / `…ThroughGeneric` (`StateMachineRestorable`) | ≈718 M |
+| `testHandWrittenConsumingRoundTrip` | ≈718 M |
+| `testHandWrittenRoundTrip` / `…ThroughGeneric` (borrowed parameter) | ≈954 M |
 
 The first two must stay at `testPersistedHistoryRoundTrip`'s level. If the default drifts towards the
 borrowed number, the `consuming` move through `Restorable.restore(from:)` was lost.
