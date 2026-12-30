@@ -12,6 +12,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: Lint & Format
@@ -34,31 +37,25 @@ jobs:
   test:
     name: Build & Test (macOS)
     runs-on: macos-latest
+    permissions:
+      # The coverage badge goes to the branch 'badges' after a push to main.
+      contents: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Build (warnings as errors)
         run: swift build -Xswiftc -warnings-as-errors
 
       - name: Test with coverage
-        run: swift test --enable-code-coverage
-
-      - name: Coverage summary
-        run: |
-          python3 - "$(swift test --show-codecov-path)" <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
-          import json, sys
-          files = [f for f in json.load(open(sys.argv[1]))["data"][0]["files"] if "/Sources/" in f["filename"]]
-          covered = sum(f["summary"]["lines"]["covered"] for f in files)
-          total = sum(f["summary"]["lines"]["count"] for f in files)
-          print("### Code coverage (Sources)\n")
-          print("| File | Lines |\n|---|---|")
-          for f in sorted(files, key=lambda f: f["filename"]):
-              s = f["summary"]["lines"]
-              print(f"| `{f['filename'].split('/Sources/')[1]}` | {s['percent']:.1f} % |")
-          print(f"| **Total** | **{100 * covered / total:.1f} %** ({covered}/{total}) |")
-          EOF
+        uses: CodebyCR/swift-llvm-cov@0.2.0
+        with:
+          fail-under-lines: 88
+          badge: true
+          badge-style: flat
 
       - name: Performance tests (release)
         run: swift test -c release --filter RestoreKitPerformanceTests

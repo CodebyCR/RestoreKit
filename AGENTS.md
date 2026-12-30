@@ -95,9 +95,9 @@ scripts/swift-format.sh format          # apply formatting
 git config core.hooksPath .githooks     # once per clone: format staged files on commit
 ```
 
-CI (`.github/workflows/ci.yml`) runs lint, format check, macOS tests with a coverage summary, the
-performance suite, an iOS build, Linux builds and tests (Swift 6.0 and 6.2) and an Android build
-and test on every pull request to `main`.
+CI (`.github/workflows/ci.yml`) runs lint, format check, macOS tests with coverage (at least 88 % of
+the lines, the badge goes to the branch `badges`), the performance suite, an iOS build, Linux builds
+and tests (Swift 6.0 and 6.2) and an Android build and test on every pull request to `main`.
 
 `.github/workflows/docs.yml` builds the DocC catalog with `xcodebuild docbuild` (documentation
 warnings fail it) on every pull request, as a check only. The Swift Package Index publishes the
