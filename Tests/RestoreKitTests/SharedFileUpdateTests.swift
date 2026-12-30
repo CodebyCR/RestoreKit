@@ -18,7 +18,7 @@ struct SharedFileUpdateTests {
 
         try await withThrowingTaskGroup(of: Void.self) { group in
             for writer in 0..<8 {
-                group.addTask(name: "Writer", priority: .userInitiated) { [url] in
+                group.addTask(priority: .userInitiated) { [url] in
                     let store = Store(fileURL: url)
                     try await store.update(ifMissing: [], waitingAtMost: .seconds(30)) { $0.remove("seed-\(writer)") }
                     for index in 0..<20 {
@@ -70,7 +70,7 @@ struct SharedFileUpdateTests {
     @Test("a file held too long by another writer throws FileBusyError")
     func busyFile() async throws {
         let held = url.appendingPathExtension("held")
-        let holder = Task.detached(name: "Holder", priority: .userInitiated) { [url] in
+        let holder = Task.detached(priority: .userInitiated) { [url] in
             try await Store(fileURL: url).update(ifMissing: []) { state in
                 try Data().write(to: held)
                 Thread.sleep(forTimeInterval: 1)
