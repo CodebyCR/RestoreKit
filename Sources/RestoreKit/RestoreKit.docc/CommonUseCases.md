@@ -55,6 +55,20 @@ final class NoteEditor: StateMachineRestorable {
 ``StateMachineRestorable`` implements ``Restorable`` from the `stateMachine` property, so there
 is nothing else to write.
 
+### Knobs and sliders
+
+A drag or a turned knob sends many values, but is one action. Coalesced changes are one undo step;
+`settlingAfter:` ends that step by itself once no change has arrived for that long, also for input
+that never says it is done, such as a MIDI controller.
+
+```swift
+machine.set(\.cutoff, to: value, coalescing: true, settlingAfter: .milliseconds(600),
+            isHeld: { NSEvent.pressedMouseButtons != 0 })  // a resting hand keeps the step open
+```
+
+Where the app learns that the input is done, such as in a gesture's `onEnded`, call
+`endCoalescing()` to end the step at once.
+
 ## Coming back from the background
 
 You need this when the system may end your app, and users should continue exactly where they

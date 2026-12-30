@@ -72,6 +72,10 @@ func restore(from history: consuming PersistedHistory<Arrangement>) {
 
 Change the state through `apply(_:)`, `update { $0.title = … }` or `set(\.title, to:)`; each is
 one undo step. `apply(_:coalescing:)` merges a run of edits, such as a slider drag, into one step.
+End the run with `endCoalescing()` (the gesture's `onEnded`), or, since 1.8.0, let it end by itself:
+`set(\.cutoff, to: v, coalescing: true, settlingAfter: .milliseconds(600))`, for input without an
+end such as MIDI or a scroll wheel. The optional `isHeld:` closure keeps the run open while a button
+or finger is down; let it ask the input itself, not a flag that can stay `true`.
 `setCurrentWithoutHistory(_:)` records no step. Hand values to `apply` and `restore(from:)` as their
 **last use**: those parameters are `consuming`, so the value is moved in instead of copied.
 

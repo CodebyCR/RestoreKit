@@ -38,6 +38,12 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     @usableFromInline internal var timeline: HistoryRing<State>
     /// The key of the last `apply(_:coalescing:)`; `nil` after anything else.
     @usableFromInline internal var lastCoalescingKey: AnyHashable?
+    /// Whether `settling` is set; read on every `apply`.
+    @usableFromInline internal var hasSettlingRun = false
+    /// The timer of a run applied with `settlingAfter:`; `nil` otherwise.
+    internal var settling: (any SettlingRun)?
+    /// Times `settling`; replaced in tests.
+    internal var settlingClock: any Clock<Duration> = ContinuousClock()
     /// Set by `mirror(into:state:canUndo:canRedo:)`; called after every change.
     @usableFromInline internal var onChange: (() -> Void)?
     /// Checkpoints and snapshots; still encoded after a restore with
@@ -270,7 +276,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     @inlinable
     public func apply(_ newState: consuming State) {
         timeline.apply(newState)
-        lastCoalescingKey = nil
+        endCoalescing()
         if takesAutomaticSnapshots {
             countStepForSnapshots()
         }
@@ -282,10 +288,60 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     /// time is one undo step, not five, the way `UndoManager` groups by event.
     ///
     /// Any other `apply`, `undo`, `redo` or `restore` ends the run: the next
-    /// change with the same key starts a new step.
+    /// change with the same key starts a new step. A run also ends by itself
+    /// with `apply(_:coalescing:settlingAfter:isHeld:)`; this method waits for
+    /// no time, and stops the one an earlier change of the run started.
     @inlinable
     public func apply(_ newState: consuming State, coalescing key: some Hashable) {
-        let key = AnyHashable(key)
+        coalesce(newState, key: AnyHashable(key))
+        if hasSettlingRun {
+            cancelSettling()
+        }
+    }
+
+    /// `apply(_:coalescing:)` whose run also ends by itself, once `delay` has
+    /// passed without another change of it — for knobs, sliders and other
+    /// input that does not say when it is done.
+    ///
+    /// ```swift
+    /// editor.stateMachine.apply(
+    ///     next, coalescing: "cutoff", settlingAfter: .milliseconds(600),
+    ///     isHeld: { NSEvent.pressedMouseButtons != 0 })
+    /// ```
+    ///
+    /// Every change of the run restarts the time, with the `delay` and
+    /// `isHeld` of that change. The state follows every change at once; only
+    /// the end of the step waits. Everything that ends a run without a time
+    /// still does so at once, so call `endCoalescing()` when the app does
+    /// learn that the input is done.
+    ///
+    /// - Parameters:
+    ///   - newState: the state to apply.
+    ///   - key: changes with the same key belong to one run.
+    ///   - delay: the time without a change after which the run ends.
+    ///   - isHeld: asked when the time is over; while it returns `true` (a
+    ///     mouse button or finger is down), the run stays open and is asked
+    ///     again after `delay`. Ask the input itself where possible: a flag
+    ///     of your own that stays `true` keeps the run open. The closure is
+    ///     kept until the run ends.
+    /// - Since: 1.8.0
+    public func apply(
+        _ newState: consuming State,
+        coalescing key: some Hashable,
+        settlingAfter delay: Duration,
+        isHeld: (@MainActor () -> Bool)? = nil
+    ) {
+        coalesce(newState, key: AnyHashable(key))
+        let run = settling ?? makeSettlingRun(clock: settlingClock)
+        settling = run
+        hasSettlingRun = true
+        run.restart(after: delay, isHeld: isHeld)
+    }
+
+    /// Merges `newState` into the run of `key`, or starts that run with a new
+    /// step. Leaves the timer of a run that goes on to the caller.
+    @inlinable
+    internal func coalesce(_ newState: consuming State, key: AnyHashable) {
         guard lastCoalescingKey == key, canUndo else {
             apply(newState)
             lastCoalescingKey = key
@@ -299,10 +355,26 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
 
     /// Ends the current coalescing run: the next `apply(_:coalescing:)` starts
     /// a new undo step even with the same key. Call it when an editing session
-    /// ends — the text field loses focus, the user pauses.
+    /// ends — the text field loses focus, the drag ends.
     @inlinable
     public func endCoalescing() {
         lastCoalescingKey = nil
+        if hasSettlingRun {
+            cancelSettling()
+        }
+    }
+
+    /// A timer that ends the run of this machine, held weakly.
+    private func makeSettlingRun(clock: some Clock<Duration>) -> any SettlingRun {
+        CoalescingSettling(clock: clock) { [weak self] in self?.endCoalescing() }
+    }
+
+    /// Stops and drops the timer of the run.
+    @usableFromInline
+    internal func cancelSettling() {
+        settling?.cancel()
+        settling = nil
+        hasSettlingRun = false
     }
 
     /// Applies a copy of the current state changed by `mutate`, as one step.
@@ -348,6 +420,34 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
         return true
     }
 
+    /// `set(_:to:coalescing:)` whose run also ends by itself; see
+    /// `apply(_:coalescing:settlingAfter:isHeld:)`.
+    ///
+    /// ```swift
+    /// editor.stateMachine.set(\.cutoff, to: value, coalescing: true, settlingAfter: .milliseconds(600))
+    /// ```
+    ///
+    /// Without `coalescing`, the change is a step of its own and nothing waits.
+    ///
+    /// - Since: 1.8.0
+    @discardableResult
+    public func set<Value>(
+        _ keyPath: WritableKeyPath<State, Value>,
+        to value: Value,
+        coalescing: Bool,
+        settlingAfter delay: Duration,
+        isHeld: (@MainActor () -> Bool)? = nil
+    ) -> Bool {
+        var next = timeline.current
+        next[keyPath: keyPath] = value
+        if coalescing {
+            apply(next, coalescing: keyPath, settlingAfter: delay, isHeld: isHeld)
+        } else {
+            apply(next)
+        }
+        return true
+    }
+
     /// Reads a field of the current state: `machine.title` is
     /// `machine.current.title`. Read-only — changes go through `apply`,
     /// `update` or `set`, so every one of them is an undo step.
@@ -362,7 +462,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     @discardableResult
     public func undo() -> State? {
         guard timeline.undo() else { return nil }
-        lastCoalescingKey = nil
+        endCoalescing()
         didChange()
         return timeline.current
     }
@@ -373,7 +473,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
     @discardableResult
     public func redo() -> State? {
         guard timeline.redo() else { return nil }
-        lastCoalescingKey = nil
+        endCoalescing()
         didChange()
         return timeline.current
     }
@@ -420,7 +520,7 @@ public final class RestorableStateMachine<State: Codable & Sendable> {
             capacity: timeline.capacity
         )
         swap(&keptStorage, &history.keptStorage)
-        lastCoalescingKey = nil
+        endCoalescing()
         didRestoreKeptStates()
         didChange()
     }
@@ -465,6 +565,29 @@ extension RestorableStateMachine {
         next[keyPath: keyPath] = value
         if coalescing {
             apply(next, coalescing: keyPath)
+        } else {
+            apply(next)
+        }
+        return true
+    }
+
+    /// `set(_:to:coalescing:settlingAfter:isHeld:)` that records no step, and
+    /// does not restart the time, when the field already holds `value`.
+    ///
+    /// - Since: 1.8.0
+    @discardableResult
+    public func set<Value: Equatable>(
+        _ keyPath: WritableKeyPath<State, Value>,
+        to value: Value,
+        coalescing: Bool,
+        settlingAfter delay: Duration,
+        isHeld: (@MainActor () -> Bool)? = nil
+    ) -> Bool {
+        guard timeline.current[keyPath: keyPath] != value else { return false }
+        var next = timeline.current
+        next[keyPath: keyPath] = value
+        if coalescing {
+            apply(next, coalescing: keyPath, settlingAfter: delay, isHeld: isHeld)
         } else {
             apply(next)
         }
