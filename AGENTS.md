@@ -8,7 +8,7 @@ Guidance for coding agents (Claude Code, Codex, Cursor, …) working in this rep
 An app-agnostic Swift package for Memento-style undo/redo with crash-safe persistence across a
 SwiftUI scene's background/foreground cycle. Any `Codable & Sendable` state works. User docs live
 in the [wiki](https://github.com/CodebyCR/RestoreKit/wiki) and in the DocC catalog, published at
-<https://codebycr.github.io/RestoreKit/documentation/restorekit/>; the README links to both.
+<https://swiftpackageindex.com/CodebyCR/RestoreKit/documentation>; the README links to both.
 
 ## Language
 
@@ -100,11 +100,10 @@ performance suite, an iOS build, Linux builds and tests (Swift 6.0 and 6.2) and 
 and test on every pull request to `main`.
 
 `.github/workflows/docs.yml` builds the DocC catalog with `xcodebuild docbuild` (documentation
-warnings fail it) on every pull request and deploys it to GitHub Pages from `main`:
-<https://codebycr.github.io/RestoreKit/documentation/restorekit/>. No `swift-docc-plugin`
-dependency — apps that depend on RestoreKit would have to resolve it. The header colour comes from
-`RestoreKit.docc/theme-settings.json` (blue, light and dark); the workflow copies it into the site
-after the transform, which would otherwise replace it with DocC's empty default.
+warnings fail it) on every pull request, as a check only. The Swift Package Index publishes the
+documentation (`.spi.yml`): <https://swiftpackageindex.com/CodebyCR/RestoreKit/documentation>. It picks up
+a new release within hours, not at once. No `swift-docc-plugin` dependency — apps that depend on
+RestoreKit would have to resolve it.
 
 ## Style
 
@@ -133,7 +132,7 @@ The DocC catalog
 (`Sources/RestoreKit/RestoreKit.docc`) holds the overview, *Common use cases*, *Slots,
 checkpoints and snapshots* and *Several processes, several devices*; build it with `xcodebuild docbuild -scheme RestoreKit -destination
 'generic/platform=macOS'` (no warnings allowed: every symbol link must resolve). The Swift Package
-Index builds it too (`.spi.yml`).
+Index builds and publishes it (`.spi.yml`).
 
 The README stays short and links to the wiki (`https://github.com/CodebyCR/RestoreKit/wiki`), which
 holds the details. When public API or behaviour changes, update the matching wiki page in the same
