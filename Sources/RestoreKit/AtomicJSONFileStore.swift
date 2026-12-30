@@ -1,5 +1,22 @@
 public import Foundation
 
+// `flock`, where there is no `NSFileCoordinator`.
+#if canImport(Darwin)
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#elseif canImport(Android)
+import Android
+#endif
+
+/// Thrown by `AtomicJSONFileStore.update(ifMissing:waitingAtMost:_:)` when
+/// another writer held the file for longer than the time limit. Nothing was
+/// read or written; try again later.
+///
+/// - Since: 1.9.0
+public struct FileBusyError: Error, Sendable {}
+
 /// Reads and writes a single `Codable` value to a JSON file, always writing
 /// atomically: the new content goes to a temporary file first, which is
 /// then moved into place. If the process is killed mid-write (e.g. the OS
@@ -396,5 +413,117 @@ public actor AtomicJSONFileStore<State: Codable & Sendable> {
         var states: [State] = []
         /// Whether every version decoded.
         var allDecoded = false
+    }
+}
+
+// MARK: - Updating a shared file
+
+extension AtomicJSONFileStore {
+    /// Changes what the file holds now, for a file that several processes
+    /// write: an app and its extension, an audio plugin in two hosts. Reads
+    /// the file, applies `change` and writes the result while no other
+    /// `update` can come in between, so nobody's change is lost.
+    ///
+    /// ```swift
+    /// let favorites = try await store.update(ifMissing: []) { $0.insert(preset) }
+    /// ```
+    ///
+    /// Describe the change (add this, remove that) instead of assigning a
+    /// value you loaded earlier: `change` gets what the file holds at this
+    /// moment, so an entry somebody else removed stays removed.
+    ///
+    /// On Apple platforms this is one coordinated write (`NSFileCoordinator`),
+    /// elsewhere an exclusive `flock` on the file name plus `.lock`, which
+    /// stays beside the file. Either only holds off writers that take part:
+    /// `save(_:)` replaces the file without waiting.
+    ///
+    /// Nothing is written when this throws. A file that cannot be read is left
+    /// as it is. One that does not decode is set aside (`keepsUndecodableCopy`)
+    /// and the decoding error thrown; the next `update` then starts from
+    /// `initial`. Failures are logged (category `Store`).
+    ///
+    /// - Parameters:
+    ///   - initial: what `change` gets while there is no file.
+    ///   - limit: how long to wait for another writer before throwing
+    ///     `FileBusyError`. `change` itself is not limited.
+    ///   - change: changes the state; keep it short, others wait for it.
+    /// - Returns: what was written.
+    /// - Since: 1.9.0
+    @discardableResult
+    public func update(
+        ifMissing initial: State,
+        waitingAtMost limit: Duration = .seconds(2),
+        _ change: @Sendable (inout State) throws -> Void
+    ) throws -> State {
+        do {
+            try FileManager.default.createDirectory(
+                at: fileURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            return try exclusively(waitingAtMost: limit) { url in
+                var state: State
+                switch self.load() {
+                case .loaded(let saved): state = saved
+                case .missing: state = initial
+                case .unreadable(let error), .undecodable(let error): throw error
+                }
+                try change(&state)
+                try self.encoder.encode(state).write(to: url, options: .atomic)
+                self.remember(state, at: url)
+                return state
+            }
+        } catch {
+            RestoreKitLog.store.error(
+                "Updating \(self.fileURL.lastPathComponent, privacy: .private) failed: \(error.restoreKitCode, privacy: .public) – \(String(describing: error), privacy: .private)"
+            )
+            throw error
+        }
+    }
+
+    /// Runs `body` while no other `update` of the file runs, in this process
+    /// or another; throws `FileBusyError` after waiting `limit`.
+    private func exclusively<T>(waitingAtMost limit: Duration, _ body: (URL) throws -> T) throws -> T {
+        #if canImport(Darwin)
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        // Cancelling ends only the wait; a `body` already running goes on.
+        // A dispatch queue, not a task: the wait below blocks this thread.
+        let timeout = DispatchWorkItem { coordinator.cancel() }
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + limit.seconds, execute: timeout)
+        defer { timeout.cancel() }
+        var coordinationError: NSError?
+        var outcome: Result<T, any Error>?
+        coordinator.coordinate(writingItemAt: fileURL, options: .forMerging, error: &coordinationError) { url in
+            outcome = Result { try body(url) }
+        }
+        if let outcome { return try outcome.get() }
+        if let coordinationError {
+            throw coordinationError.code == NSUserCancelledError ? FileBusyError() : coordinationError
+        }
+        throw CocoaError(.fileWriteUnknown)
+        #elseif canImport(Glibc) || canImport(Musl) || canImport(Android)
+        let lock = open(fileURL.path + ".lock", O_CREAT | O_RDWR, 0o666)
+        guard lock >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(lock) } // releases the lock, as the end of the process would
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: limit)
+        while flock(lock, LOCK_EX | LOCK_NB) != 0 {
+            guard errno == EWOULDBLOCK || errno == EINTR else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            guard clock.now < deadline else { throw FileBusyError() }
+            usleep(1_000)
+        }
+        return try body(fileURL)
+        #else
+        RestoreKitLog.store.notice("No file locking on this platform; other processes are not held off")
+        return try body(fileURL)
+        #endif
+    }
+}
+
+extension Duration {
+    /// The duration in seconds, for APIs that take a `TimeInterval`.
+    fileprivate var seconds: Double {
+        Double(components.seconds) + Double(components.attoseconds) * 1e-18
     }
 }

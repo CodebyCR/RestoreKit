@@ -17,6 +17,22 @@ slot does the later one win, whole; slots are not merged inside.
 A single ``PersistedHistory`` counts as one slot: an app with one undo history gets "the later
 change wins" for its whole state.
 
+## A shared file of your own
+
+For a small file beside the state that several processes change — favorites, tags, a list of hidden
+presets — use ``AtomicJSONFileStore/update(ifMissing:waitingAtMost:_:)``. It reads the file, applies
+your change and writes it while no other update can come in between.
+
+```swift
+let store = AtomicJSONFileStore<Set<String>>(fileURL: favoritesURL)
+let favorites = try await store.update(ifMissing: []) { $0.insert(preset) }
+```
+
+Describe the change instead of assigning a set you loaded earlier. Two lists alone can't say whether
+an entry was added here or removed there; a change applied to the current content can, so removed
+entries stay removed. Waiting is limited: after two seconds, unless you pass another limit, the
+call throws ``FileBusyError``.
+
 ## Device only or iCloud
 
 Not every app wants its state on every device. An editor may rather keep each device's

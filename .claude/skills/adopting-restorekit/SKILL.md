@@ -79,6 +79,14 @@ or finger is down; let it ask the input itself, not a flag that can stay `true`.
 `setCurrentWithoutHistory(_:)` records no step. Hand values to `apply` and `restore(from:)` as their
 **last use**: those parameters are `consuming`, so the value is moved in instead of copied.
 
+### A file several processes change
+
+For a small shared list beside the state (favorites, tags), since 1.9.0:
+`try await AtomicJSONFileStore<Set<String>>(fileURL: url).update(ifMissing: []) { $0.remove(name) }`.
+Read, change and write happen while no other `update` can come in between. Pass the change, never a
+value loaded earlier. `FileBusyError` after two seconds of waiting (`waitingAtMost:`). `save(_:)`
+does not wait, so every writer of the file uses `update`.
+
 ### Slots (A/B, save games, windows)
 
 `StateSlots` is a `Restorable` itself, so pass it to the controller as it is:

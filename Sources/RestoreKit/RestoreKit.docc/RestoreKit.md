@@ -76,6 +76,7 @@ let controller = RestorableController(target: editor, fileURL: url)
 - ``RestoreStrategy``
 - ``RestoreDecision``
 - ``AtomicJSONFileStore``
+- ``FileBusyError``
 - ``LoadingStrategy``
 
 ### Deprecated
