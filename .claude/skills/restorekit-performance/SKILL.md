@@ -36,6 +36,8 @@ To find which commit changed a number, measure tags or commits in worktrees unde
 
 ## Reference (1.8.0, Apple Silicon, Swift 6.4, release)
 
+Measured again for 1.9.0: every test within 1 % of these numbers.
+
 | Test | What it measures | Time | Instructions |
 |---|---|---|---|
 | `testApplyUndoRedo` | apply / undo / redo | ≈1 ms | ≈32 M |
