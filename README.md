@@ -8,7 +8,7 @@
 [![License](https://img.shields.io/github/license/CodebyCR/RestoreKit)](LICENSE)
 <br>
 [![CI](https://github.com/CodebyCR/RestoreKit/actions/workflows/ci.yml/badge.svg)](https://github.com/CodebyCR/RestoreKit/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-89%25-green)](https://github.com/CodebyCR/RestoreKit/wiki/Development)
+[![Coverage](https://raw.githubusercontent.com/CodebyCR/RestoreKit/badges/coverage.svg)](https://github.com/CodebyCR/RestoreKit/wiki/Development)
 [![SwiftLint](https://img.shields.io/badge/lint-SwiftLint-orange)](.swiftlint.yml)
 [![swift-format](https://img.shields.io/badge/format-swift--format-orange)](.swift-format)
 
