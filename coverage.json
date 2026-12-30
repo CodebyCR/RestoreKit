@@ -1,0 +1,525 @@
+{
+  "files" : [
+    {
+      "functions" : {
+        "covered" : 48,
+        "total" : 65
+      },
+      "lines" : {
+        "covered" : 230,
+        "total" : 279
+      },
+      "path" : "Sources/RestoreKit/AtomicJSONFileStore.swift",
+      "regions" : {
+        "covered" : 127,
+        "total" : 172
+      },
+      "uncoveredLines" : [
+        141,
+        142,
+        143,
+        144,
+        194,
+        195,
+        196,
+        197,
+        218,
+        219,
+        220,
+        231,
+        233,
+        272,
+        297,
+        305,
+        306,
+        307,
+        308,
+        337,
+        338,
+        339,
+        372,
+        373,
+        374,
+        375,
+        376,
+        377,
+        378,
+        379,
+        380,
+        381,
+        382,
+        383,
+        384,
+        385,
+        386,
+        397,
+        398,
+        399,
+        400,
+        401,
+        402,
+        403,
+        404,
+        405,
+        406,
+        408,
+        502
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 15,
+        "total" : 18
+      },
+      "lines" : {
+        "covered" : 84,
+        "total" : 104
+      },
+      "path" : "Sources/RestoreKit/ChangeStamps.swift",
+      "regions" : {
+        "covered" : 53,
+        "total" : 66
+      },
+      "uncoveredLines" : [
+        50,
+        51,
+        52,
+        53,
+        54,
+        64,
+        74,
+        75,
+        123,
+        132,
+        133,
+        134,
+        135,
+        136,
+        170,
+        171,
+        172,
+        173,
+        174,
+        175
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 9,
+        "total" : 9
+      },
+      "lines" : {
+        "covered" : 40,
+        "total" : 40
+      },
+      "path" : "Sources/RestoreKit/CoalescingSettling.swift",
+      "regions" : {
+        "covered" : 24,
+        "total" : 25
+      },
+      "uncoveredLines" : [
+
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 5,
+        "total" : 7
+      },
+      "lines" : {
+        "covered" : 12,
+        "total" : 12
+      },
+      "path" : "Sources/RestoreKit/HistoryCapacity.swift",
+      "regions" : {
+        "covered" : 5,
+        "total" : 7
+      },
+      "uncoveredLines" : [
+
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 19,
+        "total" : 21
+      },
+      "lines" : {
+        "covered" : 72,
+        "total" : 72
+      },
+      "path" : "Sources/RestoreKit/HistoryRing.swift",
+      "regions" : {
+        "covered" : 33,
+        "total" : 35
+      },
+      "uncoveredLines" : [
+
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 9,
+        "total" : 9
+      },
+      "lines" : {
+        "covered" : 29,
+        "total" : 29
+      },
+      "path" : "Sources/RestoreKit/KeptStates.swift",
+      "regions" : {
+        "covered" : 15,
+        "total" : 15
+      },
+      "uncoveredLines" : [
+
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 1,
+        "total" : 1
+      },
+      "lines" : {
+        "covered" : 3,
+        "total" : 3
+      },
+      "path" : "Sources/RestoreKit/LoadingStrategy.swift",
+      "regions" : {
+        "covered" : 1,
+        "total" : 1
+      },
+      "uncoveredLines" : [
+
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 13,
+        "total" : 14
+      },
+      "lines" : {
+        "covered" : 102,
+        "total" : 104
+      },
+      "path" : "Sources/RestoreKit/PersistedHistory.swift",
+      "regions" : {
+        "covered" : 64,
+        "total" : 66
+      },
+      "uncoveredLines" : [
+        160,
+        161
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 9,
+        "total" : 9
+      },
+      "lines" : {
+        "covered" : 69,
+        "total" : 69
+      },
+      "path" : "Sources/RestoreKit/PersistenceCore.swift",
+      "regions" : {
+        "covered" : 30,
+        "total" : 30
+      },
+      "uncoveredLines" : [
+
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 12,
+        "total" : 17
+      },
+      "lines" : {
+        "covered" : 86,
+        "total" : 96
+      },
+      "path" : "Sources/RestoreKit/PersistenceFiles.swift",
+      "regions" : {
+        "covered" : 41,
+        "total" : 58
+      },
+      "uncoveredLines" : [
+        78,
+        100,
+        101,
+        102,
+        103,
+        104,
+        118,
+        119,
+        142,
+        153
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 9,
+        "total" : 9
+      },
+      "lines" : {
+        "covered" : 25,
+        "total" : 25
+      },
+      "path" : "Sources/RestoreKit/RestorableController.swift",
+      "regions" : {
+        "covered" : 9,
+        "total" : 9
+      },
+      "uncoveredLines" : [
+
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 36,
+        "total" : 38
+      },
+      "lines" : {
+        "covered" : 121,
+        "total" : 128
+      },
+      "path" : "Sources/RestoreKit/RestorableStateMachine+KeptStates.swift",
+      "regions" : {
+        "covered" : 72,
+        "total" : 78
+      },
+      "uncoveredLines" : [
+        66,
+        67,
+        69,
+        70,
+        75,
+        76,
+        77
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 44,
+        "total" : 52
+      },
+      "lines" : {
+        "covered" : 189,
+        "total" : 224
+      },
+      "path" : "Sources/RestoreKit/RestorableStateMachine.swift",
+      "regions" : {
+        "covered" : 73,
+        "total" : 89
+      },
+      "uncoveredLines" : [
+        155,
+        156,
+        157,
+        242,
+        262,
+        263,
+        264,
+        390,
+        391,
+        392,
+        393,
+        394,
+        395,
+        412,
+        413,
+        414,
+        415,
+        416,
+        417,
+        418,
+        419,
+        420,
+        421,
+        440,
+        441,
+        442,
+        443,
+        444,
+        445,
+        446,
+        447,
+        448,
+        449,
+        592,
+        593
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 1,
+        "total" : 1
+      },
+      "lines" : {
+        "covered" : 4,
+        "total" : 4
+      },
+      "path" : "Sources/RestoreKit/RestoreKitLog.swift",
+      "regions" : {
+        "covered" : 1,
+        "total" : 1
+      },
+      "uncoveredLines" : [
+
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 0,
+        "total" : 1
+      },
+      "lines" : {
+        "covered" : 0,
+        "total" : 12
+      },
+      "path" : "Sources/RestoreKit/RestorePhase.swift",
+      "regions" : {
+        "covered" : 0,
+        "total" : 6
+      },
+      "uncoveredLines" : [
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 4,
+        "total" : 4
+      },
+      "lines" : {
+        "covered" : 18,
+        "total" : 18
+      },
+      "path" : "Sources/RestoreKit/RestoreStrategy.swift",
+      "regions" : {
+        "covered" : 9,
+        "total" : 9
+      },
+      "uncoveredLines" : [
+
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 20,
+        "total" : 29
+      },
+      "lines" : {
+        "covered" : 43,
+        "total" : 49
+      },
+      "path" : "Sources/RestoreKit/SnapshotStrategy.swift",
+      "regions" : {
+        "covered" : 20,
+        "total" : 29
+      },
+      "uncoveredLines" : [
+        81,
+        101,
+        151,
+        193,
+        194,
+        195
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 2,
+        "total" : 2
+      },
+      "lines" : {
+        "covered" : 6,
+        "total" : 6
+      },
+      "path" : "Sources/RestoreKit/StateMachineRestorable.swift",
+      "regions" : {
+        "covered" : 2,
+        "total" : 2
+      },
+      "uncoveredLines" : [
+
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 46,
+        "total" : 51
+      },
+      "lines" : {
+        "covered" : 227,
+        "total" : 235
+      },
+      "path" : "Sources/RestoreKit/StateSlots.swift",
+      "regions" : {
+        "covered" : 125,
+        "total" : 140
+      },
+      "uncoveredLines" : [
+        208,
+        212,
+        213,
+        214,
+        376,
+        377,
+        450,
+        488
+      ]
+    },
+    {
+      "functions" : {
+        "covered" : 11,
+        "total" : 16
+      },
+      "lines" : {
+        "covered" : 32,
+        "total" : 36
+      },
+      "path" : "Sources/RestoreKit/UndoRedoStack.swift",
+      "regions" : {
+        "covered" : 17,
+        "total" : 22
+      },
+      "uncoveredLines" : [
+        50,
+        95,
+        96,
+        97
+      ]
+    }
+  ],
+  "formatVersion" : 1,
+  "functions" : {
+    "covered" : 313,
+    "total" : 373
+  },
+  "lines" : {
+    "covered" : 1392,
+    "total" : 1545
+  },
+  "name" : "RestoreKit",
+  "regions" : {
+    "covered" : 721,
+    "total" : 860
+  },
+  "unmeasuredFiles" : [
+    "Sources/RestoreKit/Restorable.swift",
+    "Sources/RestoreKit/SyncMode.swift"
+  ]
+}
